@@ -39,6 +39,14 @@ class VkAuthManager(
         private const val SILENT_REFRESH_TIMEOUT_MS = 30_000L
 
         /**
+         * UA с 3-го варианта входа: десктопный Chrome — обход ошибок VK ID
+         * в WebView (как в референсе: м-варианты исчерпаны, пробуем desktop).
+         */
+        private const val DESKTOP_USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+        /**
          * Сторож ошибки "Unknown method passed" на страницах входа VK (бывает, что
          * id.vk.com падает в WebView): страница просит JS-интерфейс FtVkAuth, мы
          * повторяем вход со следующим URL-вариантом.
@@ -134,7 +142,15 @@ class VkAuthManager(
         "Accept-Language" to "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7",
     )
 
-    fun applyAuthWebSettings(webView: WebView) {
+    /**
+     * Первые два варианта входа — мобильный UA по умолчанию (m.vk.ru), со
+     * третьего — десктопный (обход ошибок VK ID в WebView, как в референсе).
+     */
+    fun authUserAgent(webView: WebView, loginAttempt: Int): String =
+        if (loginAttempt >= 2) DESKTOP_USER_AGENT
+        else WebSettings.getDefaultUserAgent(webView.context)
+
+    fun applyAuthWebSettings(webView: WebView, loginAttempt: Int = 0) {
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -146,6 +162,7 @@ class VkAuthManager(
             javaScriptCanOpenWindowsAutomatically = true
             setSupportMultipleWindows(true)
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            userAgentString = authUserAgent(webView, loginAttempt)
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
     }
