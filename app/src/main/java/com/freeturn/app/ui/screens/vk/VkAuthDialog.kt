@@ -6,14 +6,19 @@
 package com.freeturn.app.ui.screens.vk
 
 import android.annotation.SuppressLint
+import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.net.http.SslError
+import android.os.Message
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.JsResult
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Box
@@ -162,14 +167,18 @@ private fun VkAuthWebViewDialog(onToken: (String) -> Unit, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
                         WebView(ctx).apply {
-                            vkAuth.applyAuthWebSettings(this)
-                            CookieManager.getInstance().setAcceptCookie(true)
-                            CookieManager.getInstance().flush()
+                            // Как в референсе: страница рисуется на белом —
+                            // сломанная загрузка не выглядит чёрным экраном.
+                            setBackgroundColor(Color.WHITE)
 
                             var loginAttempt = 0
                             var oauthStarted = false
                             var tokenDone = false
                             var loginErrorHandled = -1
+
+                            vkAuth.applyAuthWebSettings(this, loginAttempt)
+                            CookieManager.getInstance().setAcceptCookie(true)
+                            CookieManager.getInstance().flush()
 
                             fun isOnVkLoginFlow(u: String): Boolean {
                                 val l = u.lowercase()
@@ -182,12 +191,19 @@ private fun VkAuthWebViewDialog(onToken: (String) -> Unit, onBack: () -> Unit) {
                                 if (tokenDone || oauthStarted || loginErrorHandled == loginAttempt) return
                                 loginErrorHandled = loginAttempt
                                 if (loginAttempt >= 2) {
-                                    ProxyServiceState.addLog("[VK] Вход не выполнен: исчерпаны варианты URL входа")
+                                    ProxyServiceState.addLog("[VK] Вход не выполнен: исчерпаны варианты URL входа ($reason)")
                                     onBack()
                                     return
                                 }
                                 loginAttempt++
                                 vkAuth.clearVkAuthCookies()
+                                // Переприменяем настройки: с 3-го варианта UA становится десктопным.
+                                vkAuth.applyAuthWebSettings(this, loginAttempt)
+                                // Сбрасываем сторожа "Unknown method" со старой страницы.
+                                evaluateJavascript("window.__ft_vk_login_err_watch=false;", null)
+                                ProxyServiceState.addLog(
+                                    "[VK] Вариант входа ${loginAttempt + 1}/3 ($reason): ${vkAuth.loginStartUrl(loginAttempt)}"
+                                )
                                 loadUrl(vkAuth.loginStartUrl(loginAttempt), vkAuth.authLoadHeaders)
                             }
 
@@ -202,12 +218,18 @@ private fun VkAuthWebViewDialog(onToken: (String) -> Unit, onBack: () -> Unit) {
                             }, "FtVkAuth")
 
                             webViewClient = object : WebViewClient() {
+                                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                                    super.onPageStarted(view, url, favicon)
+                                    ProxyServiceState.addLog("[VK WebView] Загрузка: ${url.orEmpty().take(140)}")
+                                }
+
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     super.onPageFinished(view, url)
                                     val u = url.orEmpty()
                                     vkAuth.extractAccessToken(u)?.let {
                                         if (!tokenDone) {
                                             tokenDone = true
+                                            ProxyServiceState.addLog("[VK WebView] access_token получен")
                                             onToken(it)
                                         }
                                         return
@@ -216,18 +238,50 @@ private fun VkAuthWebViewDialog(onToken: (String) -> Unit, onBack: () -> Unit) {
                                     // а мы уже не на странице логина/авторизации — идём на grant.
                                     if (!oauthStarted && vkAuth.hasVkSession() && !isOnVkLoginFlow(u)) {
                                         oauthStarted = true
+                                        ProxyServiceState.addLog("[VK WebView] Вход VK выполнен — иду на OAuth-grant")
                                         loadUrl(vkAuth.oauthTokenStartUrl(), vkAuth.authLoadHeaders)
                                         return
                                     }
                                     view?.evaluateJavascript(VkAuthManager.LOGIN_ERROR_WATCHER_JS, null)
                                 }
 
+                                override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                                    if (request?.isForMainFrame != true) return
+                                    ProxyServiceState.addLog(
+                                        "[VK WebView] Ошибка ${error?.errorCode} ${error?.description?.toString().orEmpty().take(120)} @ ${request.url?.host}"
+                                    )
+                                }
+
+                                override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, error: WebResourceResponse?) {
+                                    if (request?.isForMainFrame != true) return
+                                    ProxyServiceState.addLog(
+                                        "[VK WebView] HTTP ${error?.statusCode} @ ${request.url?.host}"
+                                    )
+                                }
+
                                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                                     val url = request?.url?.toString().orEmpty()
-                                    if (url.startsWith("intent://") || url.startsWith("vk://")) return true
+                                    if (url.startsWith("intent://") || url.startsWith("vk://")) {
+                                        // VK «вход через приложение»/handoff: запускаем приложение,
+                                        // если оно есть, и оставляем страницу живой (референс
+                                        // глотает переход в чёрный экран).
+                                        ProxyServiceState.addLog("[VK WebView] Перехват: ${url.take(100)}")
+                                        try {
+                                            view?.context?.startActivity(
+                                                Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                                    .addCategory(Intent.CATEGORY_BROWSABLE)
+                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            )
+                                        } catch (_: Exception) {
+                                            // Нет приложения под этой схемой — пользователь
+                                            // продолжает вход на странице (SMS-код и т.п.).
+                                        }
+                                        return true
+                                    }
                                     vkAuth.extractAccessToken(url)?.let {
                                         if (!tokenDone) {
                                             tokenDone = true
+                                            ProxyServiceState.addLog("[VK WebView] access_token получен (перехват URL)")
                                             onToken(it)
                                         }
                                         return true
@@ -237,7 +291,9 @@ private fun VkAuthWebViewDialog(onToken: (String) -> Unit, onBack: () -> Unit) {
 
                                 override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
                                     val host = error?.url?.let { Uri.parse(it).host }.orEmpty()
-                                    if (host.endsWith("vk.com") || host.endsWith("vk.ru") || host.endsWith("okcdn.ru")) {
+                                    val trusted = host.endsWith("vk.com") || host.endsWith("vk.ru") || host.endsWith("okcdn.ru")
+                                    ProxyServiceState.addLog("[VK WebView] SSL ${if (trusted) "ok" else "CANCEL"}: host=$host")
+                                    if (trusted) {
                                         handler?.proceed()
                                     } else {
                                         handler?.cancel()
@@ -246,6 +302,23 @@ private fun VkAuthWebViewDialog(onToken: (String) -> Unit, onBack: () -> Unit) {
                             }
 
                             webChromeClient = object : WebChromeClient() {
+                                // VK открывает следующий шаг (ввод кода, handoff) через
+                                // window.open. Референс маршрутизирует это в тот же WebView —
+                                // без этого переход молча сбрасывается и вход «умирает»
+                                // чёрным экраном.
+                                override fun onCreateWindow(
+                                    view: WebView,
+                                    isDialog: Boolean,
+                                    isUserGesture: Boolean,
+                                    resultMsg: Message,
+                                ): Boolean {
+                                    val transport = resultMsg.obj as WebView.WebViewTransport
+                                    transport.webView = view
+                                    resultMsg.sendToTarget()
+                                    ProxyServiceState.addLog("[VK WebView] window.open — продолжаю в текущем WebView")
+                                    return true
+                                }
+
                                 override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
                                     val msg = message.orEmpty()
                                     if (msg.contains("Unknown method", ignoreCase = true)) {
@@ -265,6 +338,9 @@ private fun VkAuthWebViewDialog(onToken: (String) -> Unit, onBack: () -> Unit) {
                             // автоодобряется); иначе стартуем со страницы входа.
                             val startUrl = if (vkAuth.hasVkSession()) vkAuth.oauthTokenStartUrl()
                             else vkAuth.loginStartUrl(0)
+                            ProxyServiceState.addLog(
+                                "[VK WebView] Старт: $startUrl (сессия VK=${vkAuth.hasVkSession()})"
+                            )
                             loadUrl(startUrl, vkAuth.authLoadHeaders)
                         }
                     }
