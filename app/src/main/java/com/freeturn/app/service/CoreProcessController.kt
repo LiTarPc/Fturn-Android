@@ -193,25 +193,14 @@ class CoreProcessController(
         val carrierSelected = !cfg.isRawMode && cfg.useCarrierDns &&
             DnsList.normalize(cfg.customDns).isBlank() && cfg.dnsMode != DnsMode.DOH
         val selectedCarrierDns = if (carrierSelected) carrierDns().takeIf { it.isNotBlank() } else null
-        // Аккаунт-режим VK: если пользователь залогинился (токен в prefs), пишем его
-        // файлом для ядра и включаем -vk-auth=account. Без токена — анонимно.
-        // Ядро перечитывает файл при каждом join: обновить токен = перезаписать файл.
-        val vkTokenFile: File? =
+        // Аккаунт-режим VK всегда: анонимный вход VK закрыл 02.12.2026. Ядро
+        // работает от веб-сессии аккаунта (файл vk-session.json в filesDir) и
+        // перечитывает его при каждом join. Файла может не быть до входа
+        // пользователя — ядро объявит VK_AUTH_REQUIRED при первом join, и
+        // приложение покажет окно входа; рестарт процесса не нужен.
+        val vkSessionFile: File? =
             if (cfg.provider == com.freeturn.app.data.config.Provider.VK && !cfg.isRawMode) {
-                val accountMode = prefs.vkAuthMode() == VkAuthManager.AUTH_MODE_ACCOUNT
-                val token = if (accountMode) prefs.vkAccessToken().orEmpty() else ""
-                when {
-                    token.isNotBlank() -> vkAuth.writeTokenFile(token)
-                    accountMode -> {
-                        ProxyServiceState.addLog("[VK] Аккаунт-режим включён, но токена нет — подключаюсь анонимно")
-                        null
-                    }
-                    else -> {
-                        // Старый файл от прошлой установки/сброса: секрет не оставляем на диске.
-                        vkAuth.deleteTokenFile()
-                        null
-                    }
-                }
+                vkAuth.sessionFile()
             } else null
         val cmdArgs = mutableListOf<String>()
 
@@ -239,8 +228,7 @@ class CoreProcessController(
                     srv,
                     selectedCarrierDns,
                     prefs.ownClientId(),
-                    vkAuthMode = if (vkTokenFile != null) VkAuthManager.AUTH_MODE_ACCOUNT else null,
-                    vkAuthTokenFile = vkTokenFile?.absolutePath
+                    vkSessionFile = vkSessionFile?.absolutePath
                 )
             )
         }
@@ -537,29 +525,25 @@ class CoreProcessController(
     }
 
     /**
-     * Токен VK просрочен/невалиден (аккаунт-режим). Ядро уже ретраит быстро
-     * (auth-ошибка, не терминальная) и перечитает файл токена при следующем join.
-     * Сначала тихий refresh (если сессия VK — remixsid — ещё жива), не удалось —
+     * Веб-сессия VK отсутствует/просрочена (аккаунт-режим). Ядро уже ретраит
+     * быстро (auth-ошибка, не терминальная) и перечитает файл сессии при
+     * следующем join. Сначала тихий refresh — мгновенное снятие кук с
+     * CookieManager WebView (без окна, без headless-WebView); не вышло —
      * видимое окно входа у пользователя, с паузой после «Позже».
      */
     private fun handleVkAuthRequired(event: CoreLogEvent.VkAuthRequired) {
         if (userStopped.get()) return
         val reason = event.reason
-        ProxyServiceState.addLog("[VK] Токен VK недействителен: ${reason.take(160)}")
+        ProxyServiceState.addLog("[VK] Сессия VK недоступна: ${reason.take(160)}")
         // Окно входа уже на экране — не плодим refresh'ы и не меняем состояние.
         if (ProxyServiceState.vkAuthUi.value.dialogVisible) return
-        if (!vkAuth.hasVkSession() || !vkRefreshInFlight.compareAndSet(false, true)) {
-            showVkAuthReprompt(reason)
-            return
-        }
+        if (!vkRefreshInFlight.compareAndSet(false, true)) return
         scope.launch {
             try {
-                val token = vkAuth.refreshTokenSilently()
-                if (token == null) {
+                if (!userStopped.get() && vkAuth.extractSession()) {
+                    ProxyServiceState.addLog("[VK] Сессия VK обновлена автоматически — ядро перечитает файл")
+                } else {
                     showVkAuthReprompt(reason)
-                } else if (!userStopped.get()) {
-                    vkAuth.saveToken(token)
-                    ProxyServiceState.addLog("[VK] Токен VK обновлён тихо — ядро перечитает файл")
                 }
             } finally {
                 vkRefreshInFlight.set(false)
@@ -567,11 +551,17 @@ class CoreProcessController(
         }
     }
 
-    private fun showVkAuthReprompt(reason: String) {
+    private suspend fun showVkAuthReprompt(reason: String) {
         if (userStopped.get()) return
         val sinceDismiss = SystemClock.elapsedRealtime() - ProxyServiceState.vkAuthDismissedAtElapsed
         if (sinceDismiss < VK_AUTH_REPROMPT_INTERVAL_MS) return
-        ProxyServiceState.setVkAuthUi(VkAuthUiState(VkAuthUiState.Phase.REAUTH, reason))
+        // Вход был раньше — «повторный вход»; впервые — «VK закрыл анонимный вход».
+        val phase = if (prefs.vkAuthMode() == VkAuthManager.AUTH_MODE_ACCOUNT) {
+            VkAuthUiState.Phase.REAUTH
+        } else {
+            VkAuthUiState.Phase.ANON_DISABLED
+        }
+        ProxyServiceState.setVkAuthUi(VkAuthUiState(phase, reason))
     }
 
     private fun scheduleWatchdogRestart() {

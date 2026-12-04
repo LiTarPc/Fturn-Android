@@ -54,25 +54,6 @@ func TestVkAnonDisabledFromAPIError(t *testing.T) {
 	}
 }
 
-func TestVkAccessTokenInvalid(t *testing.T) {
-	cases := []struct {
-		err  error
-		want bool
-	}{
-		{nil, false},
-		{&vkAPIError{Source: "getCallToken", Code: 5, Msg: "Invalid access token"}, true},
-		{&vkAPIError{Source: "getCallToken", Code: 6, Msg: "Too many requests"}, false},
-		{&vkAPIError{Source: "join", Code: 9000, Msg: "Call not found"}, false},
-		{&vkAPIError{Source: "anonymLogin", Code: 0, Msg: "Access token has expired"}, true},
-		{errors.New("getCallToken: no response in messages.getCallToken"), false},
-	}
-	for _, c := range cases {
-		if got := vkAccessTokenInvalid(c.err); got != c.want {
-			t.Errorf("vkAccessTokenInvalid(%v) = %v, want %v", c.err, got, c.want)
-		}
-	}
-}
-
 func TestVkAPIError(t *testing.T) {
 	if e := parseVKAPIError(map[string]any{"response": map[string]any{"token": "t"}}, "getCallToken"); e != nil {
 		t.Errorf("parseVKAPIError(success) = %v, want nil", e)
@@ -110,26 +91,6 @@ func TestScrubVKTokens(t *testing.T) {
 	// Токен из query-строки ошибки тоже вырезается.
 	if got := scrubVKTokens("access_token=" + long); got == "access_token="+long {
 		t.Error("scrubVKTokens left the token in the query string")
-	}
-}
-
-func TestAccountOKEndpoint(t *testing.T) {
-	cases := []struct {
-		in, want string
-	}{
-		{"https://calls.okcdn.ru/", "https://calls.okcdn.ru/fb.do"},
-		{"https://calls.okcdn.ru", "https://calls.okcdn.ru/fb.do"},
-		{"https://video-calls.ok.ru/", "https://video-calls.ok.ru/fb.do"},
-		{"http://calls.okcdn.ru/", defaultOKBase + "/fb.do"}, // не https
-		{"https://evil.example.com/", defaultOKBase + "/fb.do"},
-		{"https://okcdn.ru.evil.example/", defaultOKBase + "/fb.do"},
-		{"", defaultOKBase + "/fb.do"},
-		{"not a url", defaultOKBase + "/fb.do"},
-	}
-	for _, c := range cases {
-		if got := accountOKEndpoint(c.in); got != c.want {
-			t.Errorf("accountOKEndpoint(%q) = %q, want %q", c.in, got, c.want)
-		}
 	}
 }
 

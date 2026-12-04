@@ -1,11 +1,11 @@
 {
-  "coreVersion": "4.2.8",
+  "coreVersion": "4.3.0",
   "goToolchain": "go1.26.11",
   "sourceBaseCommit": "60e4eaf34d1288ceb63db22108b8711f8dafe2da",
   "sourceRepository": "https://github.com/LiTarPc/fturn-core",
-  "sourceSnapshotSha256": "9e77660034d375a7c19ca8d1db5a0d38109cbab5961be8ed94945b6d0f4db959",
-  "previousSourceSnapshotSha256": "adf67a47f464490db777bb82e66764672236e85d6a6f96c39d92bdc40e8cc056",
-  "description": "VK account mode after VK disabled anonymous calls (02.12.2026, error 960/9005): -vk-auth account mode with per-join token file, VK_ANON_DISABLED/VK_AUTH_REQUIRED stdout markers.",
+  "sourceSnapshotSha256": "a63e50c68c7e8a9207c73e1eee5927784ea0cf277f38e4d2c1791d82ee6ba23f",
+  "previousSourceSnapshotSha256": "82e75e8b47cef36ee9c63b457287d4076b46b9a89b777af874104086951717ac",
+  "description": "VK account mode: web session (cookies+UA from app WebView) instead of OAuth token; mintWebToken cascade, cookie rotation, VK_AUTH_REQUIRED announce",
   "files": [
     {
       "path": "cmd/client/main.go",
@@ -101,15 +101,15 @@
     },
     {
       "path": "internal/config/args_test.go",
-      "sha256": "9aeb8bea07b33a30709788c9a0eeb520defeba55bb049b6bd45948eede6ee524"
+      "sha256": "19413f890a89db8e01b764739b6343554c119043c5dca41f98c4fdebb4dbab19"
     },
     {
       "path": "internal/config/cliflags.go",
-      "sha256": "e26c970d80271bafbd9d06d5e6d533115ded54a13d38bf6a4fbca1905b8ed806"
+      "sha256": "df30ad57f6847a663c819580da75b8ca75793d4a0dcf436f6b37ac42758c9c63"
     },
     {
       "path": "internal/config/config.go",
-      "sha256": "0b73294c508fcd94140e8fbde8746747c41a874b8977b0aa0da12dba11dbaa95"
+      "sha256": "5b12cacb99e68db95c168f15271d63d3d464c8c78da15b2ff6456e9e0bcf72bf"
     },
     {
       "path": "internal/config/config_test.go",
@@ -153,7 +153,7 @@
     },
     {
       "path": "internal/config/validate.go",
-      "sha256": "d22359e3ba272daea4a9fc66769ec4cf6f2073b6819ace55f68018c84ef4fece"
+      "sha256": "8ac20637df7340b89968f01177d1ee3612d37734d11b6995c71f2d5a2fabab7a"
     },
     {
       "path": "internal/config/validate_test.go",
@@ -397,7 +397,7 @@
     },
     {
       "path": "internal/provider/vk/internal/vkauth/client.go",
-      "sha256": "1207eff312a2cc319c2e3c3d2172e7d59e8edea8e8508923f338bf65c0994a82"
+      "sha256": "f4a4f4d26e5b68148792563ba122b5f4b56f8b0ebbde6a8b771c8736ae7271d3"
     },
     {
       "path": "internal/provider/vk/internal/vkauth/client_test.go",
@@ -473,11 +473,15 @@
     },
     {
       "path": "internal/provider/vk/internal/vkauth/types.go",
-      "sha256": "90a0a7f2c92184760f3a84f885db5b84006b55e31096bec1e9b5b09b2cef4d7e"
+      "sha256": "a8e458641d19b9ca919edaa515ceb2997c8ce9496030367a7ae8fb81d512dddd"
     },
     {
       "path": "internal/provider/vk/internal/vkauth/vk_account.go",
-      "sha256": "c947a85427e2cf9c9719388e4f949170dc7f7dd9247a39de80c3ab659a7e1daf"
+      "sha256": "7f15542c62f2372e5a5f218bc7c12adfcec384eefb60292955d22889723a13ec"
+    },
+    {
+      "path": "internal/provider/vk/internal/vkauth/vk_account_test.go",
+      "sha256": "a415a309d4a61eb66d2e9f9d4e03d0b81dbdf3a447ec04d437f63ee3801f9270"
     },
     {
       "path": "internal/provider/vk/internal/vkauth/vk_anon_disabled.go",
@@ -485,7 +489,7 @@
     },
     {
       "path": "internal/provider/vk/internal/vkauth/vk_anon_disabled_test.go",
-      "sha256": "db8f38ba7b3ffde9c4f477e5f58c04ec662fa09bc527b3c41ea7dde3abd1c79e"
+      "sha256": "9b962fb40022fd9f6a8aa703c012dd7600bab7bff90746a24ca3ebb74ea42b99"
     },
     {
       "path": "internal/provider/vk/ipc.go",
@@ -497,7 +501,7 @@
     },
     {
       "path": "internal/provider/vk/vk.go",
-      "sha256": "3544e6a696d87126079e04aefef9ba4718cad4a645a359627a8226562ed5018b"
+      "sha256": "dfbacd0cdbd68c0af45152634a67edf66cde053083aa1109d996ea89e920a92f"
     },
     {
       "path": "internal/proxy/allocpace/allocpace.go",
@@ -629,7 +633,7 @@
     },
     {
       "path": "internal/session/provider.go",
-      "sha256": "1638a61595699b2de75b051e672928ac6599befe2f69a8881b597e74807aad72"
+      "sha256": "de462fedef088507532d84b46734fe871610fd1888a303be47aa608e50880a47"
     },
     {
       "path": "internal/session/session.go",

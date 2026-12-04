@@ -68,8 +68,8 @@ func TestClientArgsNil(t *testing.T) {
 }
 
 func TestClientArgsVkAccountRoundTrip(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "vk-token.json")
-	if err := os.WriteFile(file, []byte(`{"access_token":"test-token"}`), 0o600); err != nil {
+	file := filepath.Join(t.TempDir(), "vk-session.json")
+	if err := os.WriteFile(file, []byte(`{"cookies":"a=1; b=2","ua":"test-ua"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	args := append(validClientArgs(), "-vk-auth", "account", "-vk-auth-file", file)
@@ -92,11 +92,6 @@ func TestClientArgsVkAccountRoundTrip(t *testing.T) {
 }
 
 func TestVkAuthValidate(t *testing.T) {
-	t.Setenv("FREETURN_VK_TOKEN", "")
-
-	if _, err := ParseClient(append(validClientArgs(), "-vk-auth", "account"), io.Discard); err == nil {
-		t.Error("ParseClient(-vk-auth=account без токена) должен падать")
-	}
 	if _, err := ParseClient(append(validClientArgs(), "-vk-auth", "bogus"), io.Discard); err == nil {
 		t.Error("ParseClient(-vk-auth=bogus) должен падать")
 	}
@@ -107,9 +102,9 @@ func TestVkAuthValidate(t *testing.T) {
 	if c.VK.AuthMode != VkAuthModeAnonymous {
 		t.Errorf("default VK.AuthMode = %q, want anonymous", c.VK.AuthMode)
 	}
-	// Env-токен тоже проходит валидацию.
-	t.Setenv("FREETURN_VK_TOKEN", "env-token")
+	// Account-режим стартует и без файла сессии: файл пишется приложением
+	// после входа, ядро объявит VK_AUTH_REQUIRED при первом входе в звонок.
 	if _, err := ParseClient(append(validClientArgs(), "-vk-auth", "account"), io.Discard); err != nil {
-		t.Errorf("ParseClient(-vk-auth=account, FREETURN_VK_TOKEN) = %v", err)
+		t.Errorf("ParseClient(-vk-auth=account, файла сессии ещё нет) = %v", err)
 	}
 }

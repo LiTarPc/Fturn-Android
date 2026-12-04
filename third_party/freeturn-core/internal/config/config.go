@@ -67,8 +67,9 @@ type VKOpts struct {
 	AdvancedCaptcha bool
 	Platform        Platform
 	// AuthMode: VkAuthModeAnonymous (по умолчанию) | VkAuthModeAccount.
-	// Account-режим работает только при наличии токена: файл AuthFile
-	// (JSON {"access_token": "..."}) или env FREETURN_VK_TOKEN.
+	// Account-режим работает от веб-сессии аккаунта VK: файл AuthFile
+	// (JSON {"cookies", "ua"}). Файл может отсутствовать до входа — ядро
+	// объявит VK_AUTH_REQUIRED при первом входе в звонок.
 	AuthMode string
 	AuthFile string
 }

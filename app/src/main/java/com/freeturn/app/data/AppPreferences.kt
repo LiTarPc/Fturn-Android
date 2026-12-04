@@ -54,7 +54,6 @@ class AppPreferences(context: Context) {
         val HOTSPOT_PASSWORD = stringPreferencesKey("hotspot_password")
         val ROUTER_TUNNEL = stringPreferencesKey("router_tunnel")
         val VK_AUTH_MODE = stringPreferencesKey("vk_auth_mode")
-        val VK_ACCESS_TOKEN = stringPreferencesKey("vk_access_token")
     }
 
     private fun <T> prefFlow(transform: (Preferences) -> T): Flow<T> =
@@ -134,25 +133,15 @@ class AppPreferences(context: Context) {
 
     val hotspotProxyEnabledFlow: Flow<Boolean> = prefFlow { prefs -> prefs[HOTSPOT_PROXY_ENABLED] ?: false }
 
-    // Режим авторизации VK: "anonymous" (по умолчанию) или "account" (вход через аккаунт).
-    // VK 02.12.2026 закрыл анонимный вход — account становится основным путём.
+    // Флаг «пользователь уже входил в VK» (веб-сессия аккаунта): выбирает
+    // диалог «VK закрыл анонимный вход» (впервые) или «нужен повторный вход».
+    // Саму сессию (cookies) ядро хранит файлом vk-session.json в filesDir.
     val vkAuthModeFlow: Flow<String> = prefFlow { prefs ->
         if (prefs[VK_AUTH_MODE] == "account") "account" else "anonymous"
     }
     suspend fun vkAuthMode(): String = vkAuthModeFlow.first()
     suspend fun setVkAuthModeAccount() {
         context.dataStore.edit { it[VK_AUTH_MODE] = "account" }
-    }
-
-    // VK access_token (OAuth implicit, client_id=6287487, scope=messages). Секрет:
-    // в бэкап не попадает, живёт на устройстве. Ядро получает его файлом vk-account.json.
-    val vkAccessTokenFlow: Flow<String?> = prefFlow { prefs -> prefs[VK_ACCESS_TOKEN] }
-    suspend fun vkAccessToken(): String? = vkAccessTokenFlow.first()
-    suspend fun setVkAccessToken(token: String) {
-        context.dataStore.edit { prefs ->
-            if (token.isBlank()) prefs.remove(VK_ACCESS_TOKEN)
-            else prefs[VK_ACCESS_TOKEN] = token
-        }
     }
     val hotspotConfigFlow: Flow<com.freeturn.app.data.config.HotspotConfig> = prefFlow {
         com.freeturn.app.data.config.HotspotConfig(it[HOTSPOT_PROXY_ENABLED] ?: false,
@@ -366,11 +355,10 @@ class AppPreferences(context: Context) {
      * профиль, и сбрасываются вместе со всем остальным.
      */
     suspend fun restoreBackup(data: BackupData): Int {
-        // Токен/режим VK не часть профиля (в бэкап не входят), но и стирать при
+        // Флаг входа в VK не часть профиля (в бэкап не входит), но и стирать при
         // восстановлении не стоит — живой аккаунт VK не теряет смысл со сменой сервера.
         val stored = context.dataStore.data.first()
         val vkMode = stored[VK_AUTH_MODE]
-        val vkToken = stored[VK_ACCESS_TOKEN]
         context.dataStore.edit { prefs ->
             prefs.clear()
             prefs[SERVERS_JSON] = ServerJson.encodeList(data.servers)
@@ -391,7 +379,6 @@ class AppPreferences(context: Context) {
             prefs[HOTSPOT_PASSWORD] = data.hotspotPassword
             prefs[ROUTER_TUNNEL] = com.freeturn.app.data.config.RouterTunnelConfig.decode(data.routerTunnel).copy(enabled = false).encode()
             if (vkMode != null) prefs[VK_AUTH_MODE] = vkMode
-            if (vkToken != null) prefs[VK_ACCESS_TOKEN] = vkToken
         }
         return data.servers.size
     }

@@ -31,12 +31,11 @@ type Config struct {
 	Log             logx.Logger
 	Debug           bool
 	// AuthMode: vkauth.AuthModeAnonymous (по умолчанию) | vkauth.AuthModeAccount.
-	// AuthFile - JSON {"access_token": "..."}; перечитывается ядром на
-	// каждом входе в звонок, поэтому приложение может обновить токен
-	// без перезапуска процесса. AccountToken - fallback без файла.
-	AuthMode     string
-	AuthFile     string
-	AccountToken string
+	// AuthFile - JSON веб-сессии VK ({"cookies", "ua"}); перечитывается
+	// ядром на каждом входе в звонок, поэтому приложение может обновить
+	// сессию без перезапуска процесса.
+	AuthMode string
+	AuthFile string
 }
 
 // ManualSolverFunc определяет сигнатуру функции для интерактивного решения капчи.
@@ -74,7 +73,6 @@ func New(cfg Config, solver ManualSolverFunc) (*Provider, error) {
 		Log:             cfg.Log,
 		AuthMode:        cfg.AuthMode,
 		AuthFile:        cfg.AuthFile,
-		AccountToken:    cfg.AccountToken,
 	})
 	return &Provider{link: cfg.Link, auth: auth}, nil
 }

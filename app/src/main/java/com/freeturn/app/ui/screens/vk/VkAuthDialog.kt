@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +50,7 @@ import com.freeturn.app.R
 import com.freeturn.app.data.vk.VkAuthManager
 import com.freeturn.app.domain.proxy.ProxyServiceState
 import com.freeturn.app.domain.vk.VkAuthUiState
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 /**
@@ -56,20 +58,21 @@ import org.koin.compose.koinInject
  * (02.12.2026, error_code 960/9005), без аккаунта прокси подключить нельзя.
  *
  * Два экрана: подсказка (почему нужен вход + «Войти в VK») и видимый WebView
- * для OAuth (страница входа VK -> grant -> blank.html#access_token). Токен
- * получает родитель (AppNavigation) — сохраняет и перезапускает ядро.
+ * для страницы входа VK. После входа (remixsid появилась в общих cookie, а мы
+ * уже не на странице логина) менеджер снимает веб-ессию (cookies + UA) и
+ * пишет файл ядра — оно перечитает его при следующем join само, без рестарта.
  */
 @Composable
 fun VkAuthDialog(
     state: VkAuthUiState,
-    onToken: (String) -> Unit,
+    onSession: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     if (!state.dialogVisible) return
     var webviewOpen by remember(state.phase) { mutableStateOf(false) }
 
     if (webviewOpen) {
-        VkAuthWebViewDialog(onToken = onToken, onBack = { webviewOpen = false })
+        VkAuthWebViewDialog(onSession = onSession, onBack = { webviewOpen = false })
         return
     }
 
@@ -122,8 +125,9 @@ fun VkAuthDialog(
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun VkAuthWebViewDialog(onToken: (String) -> Unit, onBack: () -> Unit) {
+private fun VkAuthWebViewDialog(onSession: () -> Unit, onBack: () -> Unit) {
     val vkAuth = koinInject<VkAuthManager>()
+    val scope = rememberCoroutineScope()
     var progress by remember { mutableFloatStateOf(0f) }
 
     Dialog(
@@ -172,8 +176,7 @@ private fun VkAuthWebViewDialog(onToken: (String) -> Unit, onBack: () -> Unit) {
                             setBackgroundColor(Color.WHITE)
 
                             var loginAttempt = 0
-                            var oauthStarted = false
-                            var tokenDone = false
+                            var done = false
                             var loginErrorHandled = -1
 
                             vkAuth.applyAuthWebSettings(this, loginAttempt)
@@ -186,9 +189,27 @@ private fun VkAuthWebViewDialog(onToken: (String) -> Unit, onBack: () -> Unit) {
                                     (l.contains("authorize") || l.contains("login") || l.contains("auth"))
                             }
 
+                            // Вход выполнен (или сессия жива): снимаем cookies + UA
+                            // и пишем файл ядра. UA — тот, которым входил WebView
+                            // (со 3-го варианта входа — десктопный).
+                            fun completeLogin() {
+                                if (done) return
+                                done = true
+                                val ua = settings.userAgentString.orEmpty()
+                                if (vkAuth.extractSession(ua)) {
+                                    ProxyServiceState.addLog("[VK WebView] Сессия VK получена — ядро перечитает файл")
+                                    scope.launch { vkAuth.markLogged() }
+                                    onSession()
+                                } else {
+                                    // Куки те же, что ядро уже отклонило: остаёмся в окне,
+                                    // пользователю нужно войти заново (выйти/войти в VK).
+                                    ProxyServiceState.addLog("[VK WebView] Куки не изменились (VK отклонил сессию) — войдите заново")
+                                }
+                            }
+
                             // "Unknown method passed" на id.vk.com — следующий вариант URL входа.
                             fun maybeRetryLogin(reason: String) {
-                                if (tokenDone || oauthStarted || loginErrorHandled == loginAttempt) return
+                                if (done || loginErrorHandled == loginAttempt) return
                                 loginErrorHandled = loginAttempt
                                 if (loginAttempt >= 2) {
                                     ProxyServiceState.addLog("[VK] Вход не выполнен: исчерпаны варианты URL входа ($reason)")
@@ -226,20 +247,13 @@ private fun VkAuthWebViewDialog(onToken: (String) -> Unit, onBack: () -> Unit) {
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     super.onPageFinished(view, url)
                                     val u = url.orEmpty()
-                                    vkAuth.extractAccessToken(u)?.let {
-                                        if (!tokenDone) {
-                                            tokenDone = true
-                                            ProxyServiceState.addLog("[VK WebView] access_token получен")
-                                            onToken(it)
-                                        }
-                                        return
-                                    }
                                     // Сессия VK появилась (вход выполнен или remixsid жива),
-                                    // а мы уже не на странице логина/авторизации — идём на grant.
-                                    if (!oauthStarted && vkAuth.hasVkSession() && !isOnVkLoginFlow(u)) {
-                                        oauthStarted = true
-                                        ProxyServiceState.addLog("[VK WebView] Вход VK выполнен — иду на OAuth-grant")
-                                        loadUrl(vkAuth.oauthTokenStartUrl(), vkAuth.authLoadHeaders)
+                                    // а мы уже не на странице логина/авторизации — снимаем
+                                    // куки. (Проверка isOnVkLoginFlow обязательна: старый
+                                    // remixsid может жить, пока пользователь входит в
+                                    // другой аккаунт — завершать по старым кукам нельзя.)
+                                    if (!done && vkAuth.hasVkSession() && !isOnVkLoginFlow(u)) {
+                                        completeLogin()
                                         return
                                     }
                                     view?.evaluateJavascript(VkAuthManager.LOGIN_ERROR_WATCHER_JS, null)
@@ -275,14 +289,6 @@ private fun VkAuthWebViewDialog(onToken: (String) -> Unit, onBack: () -> Unit) {
                                         } catch (_: Exception) {
                                             // Нет приложения под этой схемой — пользователь
                                             // продолжает вход на странице (SMS-код и т.п.).
-                                        }
-                                        return true
-                                    }
-                                    vkAuth.extractAccessToken(url)?.let {
-                                        if (!tokenDone) {
-                                            tokenDone = true
-                                            ProxyServiceState.addLog("[VK WebView] access_token получен (перехват URL)")
-                                            onToken(it)
                                         }
                                         return true
                                     }
@@ -334,9 +340,9 @@ private fun VkAuthWebViewDialog(onToken: (String) -> Unit, onBack: () -> Unit) {
                                 }
                             }
 
-                            // Сессия уже есть — сразу на OAuth (тихий refresh: grant
-                            // автоодобряется); иначе стартуем со страницы входа.
-                            val startUrl = if (vkAuth.hasVkSession()) vkAuth.oauthTokenStartUrl()
+                            // Сессия уже жива — прямо на главную (onPageFinished снимет
+                            // куки); иначе стартуем со страницы входа.
+                            val startUrl = if (vkAuth.hasVkSession()) "https://m.vk.ru/"
                             else vkAuth.loginStartUrl(0)
                             ProxyServiceState.addLog(
                                 "[VK WebView] Старт: $startUrl (сессия VK=${vkAuth.hasVkSession()})"

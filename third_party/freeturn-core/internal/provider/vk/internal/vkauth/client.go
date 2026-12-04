@@ -38,12 +38,11 @@ type Config struct {
 	Log             logx.Logger
 
 	// AuthMode: "anonymous" (по умолчанию) | "account".
-	// В account-режиме AuthFile - путь к JSON {"access_token": "..."}
-	// (перечитывается на каждом входе в звонок); AccountToken - fallback
-	// без файла (env FREETURN_VK_TOKEN).
-	AuthMode     string
-	AuthFile     string
-	AccountToken string
+	// В account-режиме AuthFile - путь к JSON веб-сессии VK
+	// ({"cookies", "ua"}) из WebView приложения; перечитывается на каждом
+	// входе в звонок, ядро само обновляет куки при ротации VK.
+	AuthMode string
+	AuthFile string
 }
 
 type Client struct {
@@ -89,7 +88,7 @@ type Client struct {
 const (
 	// AuthModeAnonymous - анонимная цепочка (по умолчанию).
 	AuthModeAnonymous = "anonymous"
-	// AuthModeAccount - вход через аккаунт VK (access_token).
+	// AuthModeAccount - вход через веб-ессию аккаунта VK.
 	AuthModeAccount = "account"
 )
 
@@ -135,12 +134,8 @@ func New(cfg Config) *Client {
 		c.log.Debugf("[Messenger Auth] Persona gen=%d restored | User-Agent: %s", c.identity.Gen, c.persona.UserAgent)
 	}
 	if cfg.AuthMode == AuthModeAccount {
-		c.account = newVKAccountMode(cfg.AuthFile, cfg.AccountToken, seed, c.dialer)
-		src := "env FREETURN_VK_TOKEN"
-		if cfg.AuthFile != "" {
-			src = cfg.AuthFile
-		}
-		c.log.Infof("[VK Auth] mode=account (token source: %s)", src)
+		c.account = newVKAccountMode(cfg.AuthFile, seed, c.persona, c.dialer, c.log)
+		c.log.Infof("[VK Auth] mode=account (web session file: %s)", cfg.AuthFile)
 	}
 	c.cooldown = newCooldownStore(cfg.StatePaths)
 	c.restorePause(c.cooldown.load())

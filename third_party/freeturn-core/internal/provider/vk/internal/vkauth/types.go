@@ -54,7 +54,9 @@ var (
 	// VK закрыл анонимный вход глобально (02.12.2026, error_code 960/9005):
 	// поток тупиковый, подключиться можно только через аккаунт VK.
 	ErrVkAnonDisabled = errors.Join(provider.ErrFatalNoStreams, errors.New("VK_ANON_DISABLED"))
-	// Токен аккаунта VK невалиден/пустой: не тупик, ретраим, пока приложение
-	// не обновит токен (файл перечитывается на каждом входе).
+	// Веб-сессия аккаунта VK не задана/просрочена: не тупик, ретраим, пока
+	// приложение не обновит сессию (файл перечитывается на каждом входе).
 	ErrVkAuthRequired = errors.New("VK_AUTH_REQUIRED")
+	// Rate limit VK (http 429 / error_code 6, 29): ждём, повторный вход не нужен.
+	ErrVKRateLimit = errors.New("VK_RATE_LIMIT")
 )
