@@ -213,16 +213,16 @@ class VkAuthManager(
                             return false
                         }
                     }
+                    // Без attach к иерархии Chromium догружает редиректы, но
+                    // надёжнее дать ему размеры (как в тихом режиме референса).
+                    measure(
+                        View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
+                    )
+                    layout(0, 0, 360, 480)
+                    onResume()
                     loadUrl(oauthTokenStartUrl(), authLoadHeaders)
                 }
-                // Без attach к иерархии Chromium догружает редиректы, но надёжнее
-                // дать ему размеры (как в тихом режиме референса).
-                measure(
-                    View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
-                )
-                layout(0, 0, 360, 480)
-                onResume()
             } catch (e: Exception) {
                 Log.w(TAG, "silent refresh: WebView не создан: ${e.message}")
                 return@withContext null

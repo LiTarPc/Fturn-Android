@@ -44,7 +44,7 @@ import com.freeturn.app.R
 import com.freeturn.app.data.vk.VkAuthManager
 import com.freeturn.app.domain.proxy.ProxyServiceState
 import com.freeturn.app.domain.vk.VkAuthUiState
-import org.koin.androidx.compose.koinInject
+import org.koin.compose.koinInject
 
 /**
  * Диалог входа в VK (аккаунт-режим): VK закрыл анонимный вход в звонки
@@ -191,10 +191,13 @@ private fun VkAuthWebViewDialog(onToken: (String) -> Unit, onBack: () -> Unit) {
                                 loadUrl(vkAuth.loginStartUrl(loginAttempt), vkAuth.authLoadHeaders)
                             }
 
+                            // JS-колбэк приходит на не-UI потоке: на главный через
+                            // WebView.post (runOnUiThread — метод Activity, здесь его нет).
+                            val webviewUi = this
                             addJavascriptInterface(object {
                                 @JavascriptInterface
                                 fun onLoginPageError(message: String) {
-                                    runOnUiThread { maybeRetryLogin(message) }
+                                    webviewUi.post { maybeRetryLogin(message) }
                                 }
                             }, "FtVkAuth")
 
