@@ -11,6 +11,12 @@ sealed interface CoreLogEvent {
     data class TrafficTotals(val txBytes: Long, val rxBytes: Long) : CoreLogEvent
     data object QuotaError : CoreLogEvent
     data object DnsFallbackToDoh : CoreLogEvent
+    // VK 02.12.2026 закрыл анонимный вход в звонки: ядро шлёт маркер (sync.Once),
+    // без аккаунта подключиться нельзя — терминально.
+    data object VkAnonDisabled : CoreLogEvent
+    // Аккаунт-режим: токен VK недействителен, нужен повторный вход. Ядро ретраит
+    // быстро (auth-ошибка) и перечитает файл токена; reason уже scrubbed на Go.
+    data class VkAuthRequired(val reason: String) : CoreLogEvent
 }
 
 object CoreLogParser {
@@ -32,6 +38,13 @@ object CoreLogParser {
         Regex("""\[TRAFFIC\]\s+tx=(\d+)\s+rx=(\d+)""")
 
     fun parse(line: String): List<CoreLogEvent> {
+        // Маркеры ядра — одна строка, одно событие: не матчим их текстом
+        // по прочим правилам (reason мог бы случайно поймать "quota" и т.п.).
+        if (line.startsWith("VK_ANON_DISABLED|")) return listOf(CoreLogEvent.VkAnonDisabled)
+        if (line.startsWith("VK_AUTH_REQUIRED|")) {
+            return listOf(CoreLogEvent.VkAuthRequired(line.substringAfter("VK_AUTH_REQUIRED|").trim()))
+        }
+
         val events = mutableListOf<CoreLogEvent>()
 
         TRAFFIC_TOTALS_REGEX.find(line)?.let { match ->

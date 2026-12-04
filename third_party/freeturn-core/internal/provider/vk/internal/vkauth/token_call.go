@@ -135,6 +135,12 @@ func (c *Client) fetchCallToken(
 }
 
 func classifyLinkError(errObj map[string]any) error {
+	// Глобальный отказ на анонимный вход (02.12.2026) важнее остальных
+	// классификаций: текст "anonymous calls are disabled" содержит "anonym"
+	// и иначе улетел бы в ErrAnonymousBlocked.
+	if vkAnonDisabledFromAPIError(errObj) {
+		return ErrVkAnonDisabled
+	}
 	code := 0
 	if f, ok := errObj["error_code"].(float64); ok {
 		code = int(f)

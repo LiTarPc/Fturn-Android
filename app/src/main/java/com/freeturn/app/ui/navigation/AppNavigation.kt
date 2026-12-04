@@ -30,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -46,11 +47,16 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import android.os.SystemClock
 import com.freeturn.app.R
+import com.freeturn.app.data.vk.VkAuthManager
 import com.freeturn.app.domain.ProxyState
+import com.freeturn.app.domain.proxy.ProxyServiceState
+import com.freeturn.app.domain.vk.VkAuthUiState
 import com.freeturn.app.data.HapticUtil
 import com.freeturn.app.ui.screens.captcha.CaptchaWebViewDialog
 import com.freeturn.app.ui.screens.share.ImportSheet
+import com.freeturn.app.ui.screens.vk.VkAuthDialog
 import com.freeturn.app.ui.theme.LocalReducedMotion
 import com.freeturn.app.viewmodel.proxy.ProxyViewModel
 import com.freeturn.app.viewmodel.server.ServerViewModel
@@ -62,6 +68,8 @@ import com.freeturn.app.viewmodel.settings.SettingsViewModel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 import org.koin.androidx.compose.koinViewModel
 
 private val EmphasizedEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
@@ -201,6 +209,34 @@ fun AppNavigation(
                 onDismiss = { proxyViewModel.dismissCaptcha() }
             )
         }
+    }
+
+    // Вход в VK (аккаунт-режим): VK 02.12.2026 закрыл анонимный вход в звонки.
+    // Состояние ставит сервис по маркерам ядра (VK_ANON_DISABLED / VK_AUTH_REQUIRED).
+    val vkAuthUi by ProxyServiceState.vkAuthUi.collectAsStateWithLifecycle()
+    val vkAuthManager: VkAuthManager = koinInject()
+    val vkScope = rememberCoroutineScope()
+    if (vkAuthUi.dialogVisible) {
+        VkAuthDialog(
+            state = vkAuthUi,
+            onToken = { token ->
+                vkScope.launch {
+                    runCatching { vkAuthManager.saveToken(token) }
+                        .onSuccess {
+                            ProxyServiceState.addLog("Вход в VK выполнен — подключаюсь в аккаунт-режиме")
+                            ProxyServiceState.setVkAuthUi(VkAuthUiState())
+                            // Ядро уже остановлено (ANON_DISABLED) — перезапускаем; в REAUTH
+                            // живое ядро само перечитает файл токена при следующем join.
+                            if (!ProxyServiceState.isRunning.value) proxyViewModel.startProxy()
+                        }
+                        .onFailure { ProxyServiceState.addLog("Не удалось сохранить токен VK: ${it.message}") }
+                }
+            },
+            onDismiss = {
+                ProxyServiceState.markVkAuthUiDismissed(SystemClock.elapsedRealtime())
+                ProxyServiceState.setVkAuthUi(VkAuthUiState())
+            }
+        )
     }
 
     if (showTgDialog) {

@@ -263,6 +263,45 @@ class CoreConnectionTrackerTest {
         assertEquals(listOf<CoreLogEvent>(CoreLogEvent.TrafficTotals(txBytes = 12345L, rxBytes = 987654321L)), events)
     }
 
+    // --- Маркеры аккаунт-режима VK (ядро: VK_ANON_DISABLED / VK_AUTH_REQUIRED) ---
+
+    @Test
+    fun `vk anon disabled marker is terminal event`() {
+        val events = CoreLogParser.parse("VK_ANON_DISABLED|")
+        assertEquals(listOf<CoreLogEvent>(CoreLogEvent.VkAnonDisabled), events)
+    }
+
+    @Test
+    fun `vk auth required marker keeps scrubbed reason`() {
+        val events = CoreLogParser.parse("VK_AUTH_REQUIRED|getCallToken: error_code=5 access token invalid")
+        assertEquals(
+            listOf<CoreLogEvent>(CoreLogEvent.VkAuthRequired("getCallToken: error_code=5 access token invalid")),
+            events
+        )
+    }
+
+    @Test
+    fun `vk auth required marker without reason`() {
+        val events = CoreLogParser.parse("VK_AUTH_REQUIRED|")
+        assertEquals(listOf<CoreLogEvent>(CoreLogEvent.VkAuthRequired("")), events)
+    }
+
+    @Test
+    fun `vk marker reasons do not leak into other events`() {
+        // reason может совпасть по тексту с другими правилами (quota и т.п.) —
+        // маркер обрабатывается сам по себе, однострочно.
+        val events = CoreLogParser.parse("VK_AUTH_REQUIRED|quota exceeded on vchat.joinConversationByLink")
+        assertTrue(events.all { it is CoreLogEvent.VkAuthRequired })
+        assertTrue(events.none { it is CoreLogEvent.QuotaError })
+    }
+
+    @Test
+    fun `vk marker events do not change connection stats`() {
+        val t = CoreConnectionTracker(udpTotal = 1, tcpMode = false)
+        assertFalse(t.apply(CoreLogEvent.VkAnonDisabled))
+        assertFalse(t.apply(CoreLogEvent.VkAuthRequired("reason")))
+    }
+
     @Test
     fun `raw mode total is zero`() {
         val t = CoreConnectionTracker(udpTotal = 0, tcpMode = false)

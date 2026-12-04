@@ -9,6 +9,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.ServiceCompat
 import com.freeturn.app.data.AppPreferences
+import com.freeturn.app.data.vk.VkAuthManager
 import com.freeturn.app.domain.ConnectionStats
 import com.freeturn.app.domain.StartupResult
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +33,7 @@ class ProxyService : Service() {
     private lateinit var speedMonitor: SpeedMonitor
 
     private val prefs: AppPreferences by inject()
+    private val vkAuth: VkAuthManager by inject()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -46,6 +48,7 @@ class ProxyService : Service() {
         controller = CoreProcessController(
             context = applicationContext,
             prefs = prefs,
+            vkAuth = vkAuth,
             scope = serviceScope,
             notifier = notifier,
             carrierDns = { networkMonitor.activeDnsServers() },

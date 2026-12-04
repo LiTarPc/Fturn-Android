@@ -8,6 +8,7 @@ import com.freeturn.app.R
 import com.freeturn.app.data.AppPreferences
 import com.freeturn.app.data.DnsList
 import com.freeturn.app.data.config.DnsMode
+import com.freeturn.app.data.vk.VkAuthManager
 import com.freeturn.app.domain.proxy.DnsFallback
 import com.freeturn.app.data.CoreArgs
 import com.freeturn.app.domain.CaptchaSession
@@ -19,6 +20,7 @@ import com.freeturn.app.domain.StartupResult
 import com.freeturn.app.domain.proxy.MAX_PROXY_RESTARTS
 import com.freeturn.app.domain.proxy.ProxyServiceState
 import com.freeturn.app.domain.proxy.SingBoxTunnelManager
+import com.freeturn.app.domain.vk.VkAuthUiState
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
@@ -43,6 +45,7 @@ import kotlinx.coroutines.withContext
 class CoreProcessController(
     private val context: Context,
     private val prefs: AppPreferences,
+    private val vkAuth: VkAuthManager,
     private val scope: CoroutineScope,
     private val notifier: ProxyNotifier,
     private val carrierDns: () -> String,
@@ -51,6 +54,9 @@ class CoreProcessController(
     companion object {
         // Даём TURN-туннелю "устаканиться" перед поднятием WireGuard поверх него.
         private const val VPN_START_DELAY_MS = 2_000L
+        // Сколько не показывать окно входа в VK после «Позже» (VK_AUTH_REQUIRED
+        // ядро шлёт с интервалом >= 60 с, дёргать пользователя чаще смысла нет).
+        private const val VK_AUTH_REPROMPT_INTERVAL_MS = 5 * 60_000L
     }
 
     private val singBox = SingBoxTunnelManager(context)
@@ -60,6 +66,8 @@ class CoreProcessController(
     private val process = AtomicReference<Process?>(null)
     private val userStopped = AtomicBoolean(false)
     private val restartCount = AtomicInteger(0)
+    // Single-flight: не плодим параллельные тихие refresh'ы токена VK.
+    private val vkRefreshInFlight = AtomicBoolean(false)
     // Single-flight: двойной старт (tile+UI/watchdog) затёр бы первый процесс -> зомби.
     private val startInFlight = AtomicBoolean(false)
     @Volatile private var sessionJob: Job? = null
@@ -185,6 +193,26 @@ class CoreProcessController(
         val carrierSelected = !cfg.isRawMode && cfg.useCarrierDns &&
             DnsList.normalize(cfg.customDns).isBlank() && cfg.dnsMode != DnsMode.DOH
         val selectedCarrierDns = if (carrierSelected) carrierDns().takeIf { it.isNotBlank() } else null
+        // Аккаунт-режим VK: если пользователь залогинился (токен в prefs), пишем его
+        // файлом для ядра и включаем -vk-auth=account. Без токена — анонимно.
+        // Ядро перечитывает файл при каждом join: обновить токен = перезаписать файл.
+        val vkTokenFile: File? =
+            if (cfg.provider == com.freeturn.app.data.config.Provider.VK && !cfg.isRawMode) {
+                val accountMode = prefs.vkAuthMode() == VkAuthManager.AUTH_MODE_ACCOUNT
+                val token = if (accountMode) prefs.vkAccessToken().orEmpty() else ""
+                when {
+                    token.isNotBlank() -> vkAuth.writeTokenFile(token)
+                    accountMode -> {
+                        ProxyServiceState.addLog("[VK] Аккаунт-режим включён, но токена нет — подключаюсь анонимно")
+                        null
+                    }
+                    else -> {
+                        // Старый файл от прошлой установки/сброса: секрет не оставляем на диске.
+                        vkAuth.deleteTokenFile()
+                        null
+                    }
+                }
+            } else null
         val cmdArgs = mutableListOf<String>()
 
         if (cfg.rawVpnActive) {
@@ -205,7 +233,16 @@ class CoreProcessController(
             cmdArgs.addAll(parts.drop(1))
         } else {
             cmdArgs.add(executable)
-            cmdArgs.addAll(CoreArgs.client(cfg, srv, selectedCarrierDns, prefs.ownClientId()))
+            cmdArgs.addAll(
+                CoreArgs.client(
+                    cfg,
+                    srv,
+                    selectedCarrierDns,
+                    prefs.ownClientId(),
+                    vkAuthMode = if (vkTokenFile != null) VkAuthManager.AUTH_MODE_ACCOUNT else null,
+                    vkAuthTokenFile = vkTokenFile?.absolutePath
+                )
+            )
         }
 
         var authorizationGuard: com.freeturn.app.domain.captcha.AuthorizationProgressWatchdog? = null
@@ -216,6 +253,8 @@ class CoreProcessController(
         var startupFailed = false
         var vpnStarted = false
         var captchaSessionCounter = 0L
+        // VK закрыл анонимный вход: терминально, watchdog крутить процесс не должен.
+        var vkAnonDisabled = false
 
         val tracker = CoreConnectionTracker(
             udpTotal = if (cfg.rawVpnActive) cfg.threads * cfg.vkLink.split(',').size else if (cfg.isRawMode) 0 else if (cfg.threads > 0) cfg.threads else 1,
@@ -331,6 +370,8 @@ class CoreProcessController(
                     }
                     if (events.any { it is CoreLogEvent.CaptchaUrl }) {
                         ProxyServiceState.addLog("[AUTH] event=legacy_manual_challenge")
+                    } else if (events.any { it is CoreLogEvent.VkAnonDisabled || it is CoreLogEvent.VkAuthRequired }) {
+                        // Маркеры режима аккаунта VK обрабатываем ниже; сырую строку не логим.
                     } else ProxyServiceState.addLog(l)
                     var statsChanged = false
                     for (event in events) when (event) {
@@ -352,6 +393,19 @@ class CoreProcessController(
                                 notifier.cancelCaptcha()
                             }
                         }
+                        is CoreLogEvent.VkAnonDisabled -> {
+                            if (!userStopped.get()) {
+                                vkAnonDisabled = true
+                                ProxyServiceState.addLog(
+                                    "[VK] VK закрыл анонимный вход в звонки — нужен вход через аккаунт VK"
+                                )
+                                ProxyServiceState.setVkAuthUi(VkAuthUiState(VkAuthUiState.Phase.ANON_DISABLED))
+                                // Терминально: без стримов ядро умрёт — не даём watchdog
+                                // крутить процесс по кругу (он бы каждый раз ловил 960).
+                                proc.destroyCompat()
+                            }
+                        }
+                        is CoreLogEvent.VkAuthRequired -> handleVkAuthRequired(event)
                         else -> if (tracker.apply(event)) statsChanged = true
                     }
                     if (statsChanged) publishStats()
@@ -458,6 +512,14 @@ class CoreProcessController(
                         onStopRequested()
                     }
                     authorizationTimedOut.get() -> scheduleWatchdogRestart()
+                    vkAnonDisabled -> {
+                        // VK_ANON_DISABLED — не «упало, попробуем ещё»: без входа в аккаунт
+                        // все рестарты упрутся в тот же отказ. Останавливаемся до логина.
+                        ProxyServiceState.addLog("Анонимный вход VK недоступен — остановка до входа в аккаунт VK")
+                        ProxyServiceState.setStartupResult(StartupResult.Failed("VK закрыл анонимный вход"))
+                        ProxyServiceState.setRunning(false)
+                        onStopRequested()
+                    }
                     exitCode == 0 -> {
                         val uptime = System.currentTimeMillis() - startedAt
                         if (uptime < 5_000L) {
@@ -472,6 +534,44 @@ class CoreProcessController(
                 }
             }
         }
+    }
+
+    /**
+     * Токен VK просрочен/невалиден (аккаунт-режим). Ядро уже ретраит быстро
+     * (auth-ошибка, не терминальная) и перечитает файл токена при следующем join.
+     * Сначала тихий refresh (если сессия VK — remixsid — ещё жива), не удалось —
+     * видимое окно входа у пользователя, с паузой после «Позже».
+     */
+    private fun handleVkAuthRequired(event: CoreLogEvent.VkAuthRequired) {
+        if (userStopped.get()) return
+        val reason = event.reason
+        ProxyServiceState.addLog("[VK] Токен VK недействителен: ${reason.take(160)}")
+        // Окно входа уже на экране — не плодим refresh'ы и не меняем состояние.
+        if (ProxyServiceState.vkAuthUi.value.dialogVisible) return
+        if (!vkAuth.hasVkSession() || !vkRefreshInFlight.compareAndSet(false, true)) {
+            showVkAuthReprompt(reason)
+            return
+        }
+        scope.launch {
+            try {
+                val token = vkAuth.refreshTokenSilently()
+                if (token == null) {
+                    showVkAuthReprompt(reason)
+                } else if (!userStopped.get()) {
+                    vkAuth.saveToken(token)
+                    ProxyServiceState.addLog("[VK] Токен VK обновлён тихо — ядро перечитает файл")
+                }
+            } finally {
+                vkRefreshInFlight.set(false)
+            }
+        }
+    }
+
+    private fun showVkAuthReprompt(reason: String) {
+        if (userStopped.get()) return
+        val sinceDismiss = SystemClock.elapsedRealtime() - ProxyServiceState.vkAuthDismissedAtElapsed
+        if (sinceDismiss < VK_AUTH_REPROMPT_INTERVAL_MS) return
+        ProxyServiceState.setVkAuthUi(VkAuthUiState(VkAuthUiState.Phase.REAUTH, reason))
     }
 
     private fun scheduleWatchdogRestart() {

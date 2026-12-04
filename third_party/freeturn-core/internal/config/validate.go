@@ -1,14 +1,34 @@
 package config
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/LiTarPc/fturn-core/internal/transport/kcpmux"
 	"github.com/LiTarPc/fturn-core/internal/transport/limits"
 	"github.com/LiTarPc/fturn-core/internal/tunnel"
 )
+
+// vkAccountTokenAvailable возвращает доступный токен аккаунта VK
+// (файл или env) или пустую строку, если токена нет. Файл читается
+// здесь только для проверки наличия: само ядро перечитывает его при
+// каждом входе в звонок, чтобы учесть обновлённый токен.
+func vkAccountTokenAvailable(authFile string) string {
+	if authFile != "" {
+		if b, err := os.ReadFile(authFile); err == nil {
+			var f struct {
+				AccessToken string `json:"access_token"`
+			}
+			if json.Unmarshal(b, &f) == nil && strings.TrimSpace(f.AccessToken) != "" {
+				return f.AccessToken
+			}
+		}
+	}
+	return strings.TrimSpace(os.Getenv("FREETURN_VK_TOKEN"))
+}
 
 // Validate проверяет валидность конфигурации Client.
 func Validate(c *Client) error {
@@ -31,6 +51,14 @@ func Validate(c *Client) error {
 		case PlatformDesktop, PlatformMobile:
 		default:
 			return fmt.Errorf("invalid -platform value %q: must be %s | %s", c.VK.Platform, PlatformDesktop, PlatformMobile)
+		}
+		switch c.VK.AuthMode {
+		case VkAuthModeAnonymous, VkAuthModeAccount:
+		default:
+			return fmt.Errorf("invalid -vk-auth value %q: must be %s | %s", c.VK.AuthMode, VkAuthModeAnonymous, VkAuthModeAccount)
+		}
+		if c.VK.AuthMode == VkAuthModeAccount && vkAccountTokenAvailable(c.VK.AuthFile) == "" {
+			return errors.New("vk account: access token not found - pass -vk-auth-file (JSON {\"access_token\": \"...\"}) or set FREETURN_VK_TOKEN")
 		}
 	default:
 		return fmt.Errorf("invalid -provider value %q: must be %s", c.Provider.Name, ProviderVK)

@@ -51,4 +51,10 @@ var (
 	ErrInvalidJoinLink       = errors.Join(provider.ErrFatalNoStreams, errors.New("INVALID_JOIN_LINK"))
 	ErrAnonymousBlocked      = errors.Join(provider.ErrFatalNoStreams, errors.New("ANON_BLOCKED"))
 	ErrCallFull              = errors.Join(provider.ErrFatalNoStreams, errors.New("CALL_FULL"))
+	// VK закрыл анонимный вход глобально (02.12.2026, error_code 960/9005):
+	// поток тупиковый, подключиться можно только через аккаунт VK.
+	ErrVkAnonDisabled = errors.Join(provider.ErrFatalNoStreams, errors.New("VK_ANON_DISABLED"))
+	// Токен аккаунта VK невалиден/пустой: не тупик, ретраим, пока приложение
+	// не обновит токен (файл перечитывается на каждом входе).
+	ErrVkAuthRequired = errors.New("VK_AUTH_REQUIRED")
 )

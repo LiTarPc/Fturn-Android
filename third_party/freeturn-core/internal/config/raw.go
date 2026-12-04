@@ -36,6 +36,8 @@ type raw struct {
 	AdvancedCaptcha bool
 	AutoCaptcha     bool
 	Platform        string
+	VkAuthMode      string
+	VkAuthFile      string
 
 	DNSMode    string
 	DNSServers string
@@ -155,6 +157,8 @@ func assemble(r raw) (*Client, error) {
 			ManualCaptcha:   r.ManualCaptcha || !r.AutoCaptcha,
 			AdvancedCaptcha: r.AdvancedCaptcha,
 			Platform:        platform,
+			AuthMode:        vkAuthMode(r.VkAuthMode),
+			AuthFile:        r.VkAuthFile,
 		},
 		DNS: DNSOpts{Mode: r.DNSMode},
 		Log: LogOpts{Debug: r.Debug},
@@ -186,6 +190,16 @@ func assemble(r raw) (*Client, error) {
 	c.Obf.Key = key
 
 	return c, nil
+}
+
+// vkAuthMode нормализует -vk-auth: пустое значение - анонимный режим;
+// неопознанное значение доходит до Validate, который его отклоняет.
+func vkAuthMode(v string) string {
+	v = strings.ToLower(strings.TrimSpace(v))
+	if v == "" {
+		return VkAuthModeAnonymous
+	}
+	return v
 }
 
 // normalizeVKLinks извлекает join-код звонка из URL или строки кода.

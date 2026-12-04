@@ -51,12 +51,20 @@ func (c *Client) getTokenChainWithClient(ctx context.Context, link string, strea
 	}
 
 	previewData := fmt.Sprintf("vk_join_link=https://vk.ru/call/join/%s&fields=photo_200&access_token=%s", link, token1)
-	if _, prevErr := c.doRequest(ctx, httpClient, profile, previewData,
-		"https://api.vk.ru/method/calls.getCallPreview?v="+APIVersion+"&client_id="+creds.ClientID); prevErr != nil {
+	previewResp, prevErr := c.doRequest(ctx, httpClient, profile, previewData,
+		"https://api.vk.ru/method/calls.getCallPreview?v="+APIVersion+"&client_id="+creds.ClientID)
+	if prevErr != nil {
+		if IsVkAnonDisabledError(prevErr) {
+			return "", "", nil, ErrVkAnonDisabled
+		}
 		if errors.Is(prevErr, captcha.ErrRateLimited) || errors.Is(prevErr, captcha.ErrUnavailable) {
 			return "", "", nil, prevErr
 		}
 		c.log.Warnf("[STREAM %d] [Messenger Auth] getCallPreview failed: %v", streamID, prevErr)
+	} else if errObj, hasErr := previewResp["error"].(map[string]any); hasErr && vkAnonDisabledFromAPIError(errObj) {
+		// VK ответил 960/9005 раньше, чем дошли до getAnonymousToken: не
+		// тратим остальные запросы цепочки на заранее известный тупик.
+		return "", "", nil, ErrVkAnonDisabled
 	}
 
 	if delayErr := vkDelayRandom(ctx, 200, 400); delayErr != nil {

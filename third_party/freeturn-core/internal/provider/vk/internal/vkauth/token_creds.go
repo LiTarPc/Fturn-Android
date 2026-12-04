@@ -3,10 +3,8 @@ package vkauth
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/LiTarPc/fturn-core/internal/provider/vk/internal/browserprofile"
-	"github.com/LiTarPc/fturn-core/internal/provider/vk/internal/captcha"
 
 	tlsclient "github.com/bogdanfinn/tls-client"
 )
@@ -27,46 +25,14 @@ func (c *Client) fetchTurnCreds(
 		return "", "", nil, err
 	}
 
-	tsRaw, ok := resp["turn_server"].(map[string]any)
-	if !ok {
-		return "", "", nil, missingTurnServerError(resp)
-	}
-	user, ok = tsRaw["username"].(string)
-	if !ok {
-		return "", "", nil, fmt.Errorf("missing username in turn_server")
-	}
-	pass, ok = tsRaw["credential"].(string)
-	if !ok {
-		return "", "", nil, fmt.Errorf("missing credential in turn_server")
-	}
-	urlsRaw, ok := tsRaw["urls"].([]any)
-	if !ok || len(urlsRaw) == 0 {
-		return "", "", nil, fmt.Errorf("missing or empty urls in turn_server")
+	user, pass, addresses, err = parseTurnServer(resp)
+	if err != nil {
+		return "", "", nil, err
 	}
 
-	c.log.Debugf("[STREAM %d] [Messenger Auth] TURN urls (%d total):", streamID, len(urlsRaw))
-	for i, u := range urlsRaw {
+	c.log.Debugf("[STREAM %d] [Messenger Auth] TURN urls (%d total):", streamID, len(addresses))
+	for i, u := range addresses {
 		c.log.Debugf("[STREAM %d] [Messenger Auth]   [%d] %v", streamID, i, u)
 	}
-
-	for _, u := range urlsRaw {
-		urlStr, ok := u.(string)
-		if !ok {
-			continue
-		}
-		clean := strings.Split(urlStr, "?")[0]
-		address := strings.TrimPrefix(strings.TrimPrefix(clean, "turn:"), "turns:")
-		addresses = append(addresses, address)
-	}
-	if len(addresses) == 0 {
-		return "", "", nil, fmt.Errorf("no valid TURN addresses found")
-	}
 	return user, pass, addresses, nil
-}
-
-func missingTurnServerError(resp map[string]any) error {
-	if msg, ok := resp["error_msg"].(string); ok && strings.Contains(msg, "error.webrtc.auth.anonym_token.outdated") {
-		return ErrAnonymTokenOutdated
-	}
-	return fmt.Errorf("missing turn_server in response: response=%s", captcha.SafeResponse(resp))
 }
