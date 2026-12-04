@@ -40,6 +40,9 @@ func ClientArgs(c *Client) []string {
 	if c.VK.StreamsPerCred != def.VK.StreamsPerCred {
 		add("-streams-per-cred", strconv.Itoa(c.VK.StreamsPerCred))
 	}
+	if c.VK.CookiesFile != "" {
+		add("-vk-cookies-file", c.VK.CookiesFile)
+	}
 	if c.TURN.TransportUDP != def.TURN.TransportUDP {
 		add("-transport", TransportUDP)
 	}

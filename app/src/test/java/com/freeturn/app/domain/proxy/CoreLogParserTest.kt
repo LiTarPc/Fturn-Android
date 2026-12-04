@@ -135,6 +135,32 @@ class CoreLogParserTest {
         assertTrue(CoreLogParser.parse("log mentions panic: in the middle").none { it is CoreLogEvent.FatalStartup })
     }
 
+    // --- Веб-сессия VK (free-turn-proxy 5.x) ---
+
+    @Test
+    fun `vk session markers detected`() {
+        assertTrue(CoreLogParser.parse("provider fatal: no streams alive: VK_SESSION_EXPIRED")
+            .any { it is CoreLogEvent.VkSessionExpired })
+        assertTrue(CoreLogParser.parse("VK_SESSION_REQUIRED: sign in to VK")
+            .any { it is CoreLogEvent.VkSessionRequired })
+        assertTrue(CoreLogParser.parse("сессия VK истекла или отклонена - обновите куки: VK_SESSION_EXPIRED")
+            .any { it is CoreLogEvent.VkSessionExpired })
+    }
+
+    @Test
+    fun `ordinary vk auth lines are not session markers`() {
+        val events = CoreLogParser.parse("[VK Auth] Merged rotated VK cookies")
+        assertTrue(events.none { it is CoreLogEvent.VkSessionExpired || it is CoreLogEvent.VkSessionRequired })
+    }
+
+    @Test
+    fun `invalid join link and call full are fatal`() {
+        assertTrue(CoreLogParser.parse("provider fatal: INVALID_JOIN_LINK")
+            .any { it is CoreLogEvent.FatalStartup })
+        assertTrue(CoreLogParser.parse("provider fatal: CALL_FULL")
+            .any { it is CoreLogEvent.FatalStartup })
+    }
+
     @Test fun `actual sticky DNS failover is detected in both core log formats`() {
         for (prefix in listOf("", "2026/10/22 12:00:00 [WARN] ")) {
             assertEquals(listOf<CoreLogEvent>(CoreLogEvent.DnsFallbackToDoh),

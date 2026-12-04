@@ -52,17 +52,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 
-/** Корневой экран настроек (нижнее меню): серверы, VPN, приложение, о приложении. */
+/** Корневой экран настроек (нижнее меню): серверы, аккаунт VK, VPN, приложение, о приложении. */
 @Composable
 fun SettingsScreen(
     onOpenServers: () -> Unit,
     onOpenApp: () -> Unit,
     onOpenAbout: () -> Unit,
-    onOpenBypass: () -> Unit
+    onOpenBypass: () -> Unit,
+    vkAuthViewModel: com.freeturn.app.viewmodel.proxy.VkAuthViewModel
 ) {
     val export = rememberJournalExport()
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
+    val vkAuth by vkAuthViewModel.state.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -90,7 +92,7 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(Spacing.lg)
             ) {
                 SettingsGroup {
-                    SettingsGroupItem(0, 4) {
+                    SettingsGroupItem(0, 5) {
                         SettingsEntryRow(
                             iconRes = R.drawable.database_24px,
                             title = stringResource(R.string.settings_servers),
@@ -98,7 +100,19 @@ fun SettingsScreen(
                             onClick = onOpenServers
                         )
                     }
-                    SettingsGroupItem(1, 4) {
+                    SettingsGroupItem(1, 5) {
+                        SettingsEntryRow(
+                            iconRes = R.drawable.person_24px,
+                            title = stringResource(R.string.vk_account_title),
+                            subtitle = if (vkAuth.sessionActive && vkAuth.profile.displayName.isNotBlank()) {
+                                vkAuth.profile.displayName
+                            } else {
+                                stringResource(R.string.vk_account_settings_desc)
+                            },
+                            onClick = vkAuthViewModel::openAccountSheet
+                        )
+                    }
+                    SettingsGroupItem(2, 5) {
                         SettingsEntryRow(
                             iconRes = R.drawable.public_24px,
                             title = stringResource(R.string.settings_vpn),
@@ -106,7 +120,7 @@ fun SettingsScreen(
                             onClick = onOpenBypass
                         )
                     }
-                    SettingsGroupItem(2, 4) {
+                    SettingsGroupItem(3, 5) {
                         SettingsEntryRow(
                             iconRes = R.drawable.mobile_24px,
                             title = stringResource(R.string.settings_app),
@@ -114,7 +128,7 @@ fun SettingsScreen(
                             onClick = onOpenApp
                         )
                     }
-                    SettingsGroupItem(3, 4) {
+                    SettingsGroupItem(4, 5) {
                         SettingsEntryRow(
                             iconRes = R.drawable.info_24px,
                             title = stringResource(R.string.settings_about),

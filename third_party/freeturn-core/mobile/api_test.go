@@ -13,10 +13,11 @@ const testConfig = `{"peer":"1.2.3.4:5000","clientId":"deadbeef","vk":{"links":[
 
 // recorder - EventSink для тестов.
 type recorder struct {
-	mu      sync.Mutex
-	states  []string
-	logs    []string
-	captcha []string
+	mu       sync.Mutex
+	states   []string
+	logs     []string
+	authReqs int
+	cookies  []string
 }
 
 func (r *recorder) OnState(state string, _, _ int, _ string) {
@@ -31,19 +32,25 @@ func (r *recorder) OnLog(level, msg string, _ int64) {
 	r.logs = append(r.logs, level+" "+msg)
 }
 
-func (r *recorder) OnCaptcha(url string) {
+func (r *recorder) OnVKAuthRequired() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.captcha = append(r.captcha, url)
+	r.authReqs++
+}
+
+func (r *recorder) OnVKCookiesUpdated(cookies string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.cookies = append(r.cookies, cookies)
 }
 
 func TestStateConstantsMatchSessionPhases(t *testing.T) {
 	pairs := map[string]session.Phase{
-		StateIdle:       session.PhaseIdle,
-		StateConnecting: session.PhaseConnecting,
-		StateConnected:  session.PhaseConnected,
-		StateCaptcha:    session.PhaseCaptcha,
-		StateError:      session.PhaseError,
+		StateIdle:         session.PhaseIdle,
+		StateConnecting:   session.PhaseConnecting,
+		StateConnected:    session.PhaseConnected,
+		StateAuthRequired: session.PhaseAuthRequired,
+		StateError:        session.PhaseError,
 	}
 	if len(pairs) != 5 {
 		t.Fatalf("State constants collide: %v", pairs)
@@ -108,14 +115,39 @@ func TestStartRequiresClientID(t *testing.T) {
 	}
 }
 
-func TestStartManualCaptchaRequiresSink(t *testing.T) {
+// Устаревший manualCaptcha больше не влияет на запуск: вход в учётную запись VK
+// заменил captcha, флаг принимается и игнорируется.
+func TestStartIgnoresLegacyManualCaptcha(t *testing.T) {
 	SetEventSink(nil)
 	t.Cleanup(Stop)
 
 	in := `{"peer":"1.2.3.4:5000","clientId":"deadbeef","vk":{"links":["CODE"],"manualCaptcha":true}}`
-	err := Start(in)
-	if err == nil || !strings.Contains(err.Error(), "event sink") {
-		t.Fatalf("Start() error = %v, want event sink requirement", err)
+	if err := Start(in); err != nil {
+		t.Fatalf("Start() error = %v, want legacy captcha flag ignored", err)
+	}
+}
+
+func TestSetVKSessionValidation(t *testing.T) {
+	SetStateDir(t.TempDir())
+	t.Cleanup(func() {
+		_ = ClearVKSession()
+		SetStateDir("")
+	})
+
+	if err := SetVKSession("not-a-cookie", ""); err == nil {
+		t.Fatal("SetVKSession(bad cookies) error = nil")
+	}
+	if err := SetVKSession("remixsid=abc", "TestUA/1.0"); err != nil {
+		t.Fatalf("SetVKSession() error = %v", err)
+	}
+	if !HasVKSession() || GetVKCookies() != "remixsid=abc" {
+		t.Fatalf("HasVKSession/GetVKCookies = %v/%q", HasVKSession(), GetVKCookies())
+	}
+	if err := ClearVKSession(); err != nil {
+		t.Fatalf("ClearVKSession() error = %v", err)
+	}
+	if HasVKSession() {
+		t.Fatal("HasVKSession() = true after ClearVKSession")
 	}
 }
 

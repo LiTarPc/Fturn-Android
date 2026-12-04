@@ -51,6 +51,7 @@ type vkJSON struct {
 	AutoCaptcha     *bool    `json:"autoCaptcha,omitempty"`
 	Links           []string `json:"links"`
 	StreamsPerCred  int      `json:"streamsPerCred"`
+	CookiesFile     string   `json:"cookiesFile,omitempty"`
 	ManualCaptcha   bool     `json:"manualCaptcha"`
 	AdvancedCaptcha bool     `json:"advancedCaptcha"`
 	Platform        string   `json:"platform"`
@@ -169,6 +170,7 @@ func (j ClientJSON) toRaw() raw {
 
 		N:              j.TURN.N,
 		StreamsPerCred: j.VK.StreamsPerCred,
+		VKCookiesFile:  j.VK.CookiesFile,
 		Transport:      j.TURN.Transport,
 		Mode:           j.Proxy.Mode,
 

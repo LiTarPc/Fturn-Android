@@ -177,6 +177,24 @@ class ProxyNotifier(private val service: Service) {
         }
     }
 
+    /** Алерт входа в VK: диалог откроется через vkAuthRequest StateFlow, когда пользователь вернётся в приложение. */
+    fun showVkAuth() {
+        val notification = NotificationCompat.Builder(service, CHANNEL_CAPTCHA)
+            .setContentTitle(service.getString(R.string.notif_vk_auth_title))
+            .setContentText(service.getString(R.string.notif_vk_auth_text))
+            .setSmallIcon(R.drawable.ic_notification_captcha)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setContentIntent(openAppIntent)
+            .build()
+        try {
+            NotificationManagerCompat.from(service).notify(NOTIF_ID_CAPTCHA, notification)
+        } catch (_: SecurityException) {
+            // POST_NOTIFICATIONS отозван - диалог в UI всё равно откроется.
+        }
+    }
+
     private fun authStatus(): String = when (authState.phase) {
         com.freeturn.app.domain.captcha.CaptchaUiState.Phase.IDLE -> ""
         com.freeturn.app.domain.captcha.CaptchaUiState.Phase.BROWSER -> service.getString(R.string.auth_browser_title)

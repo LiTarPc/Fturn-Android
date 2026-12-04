@@ -53,6 +53,7 @@ class AppPreferences(context: Context) {
         val HOTSPOT_PORT = intPreferencesKey("hotspot_port")
         val HOTSPOT_PASSWORD = stringPreferencesKey("hotspot_password")
         val ROUTER_TUNNEL = stringPreferencesKey("router_tunnel")
+        val VK_ACCOUNT_PROFILE = stringPreferencesKey("vk_account_profile")
     }
 
     private fun <T> prefFlow(transform: (Preferences) -> T): Flow<T> =
@@ -124,6 +125,35 @@ class AppPreferences(context: Context) {
     val routerTunnelFlow: Flow<com.freeturn.app.data.config.RouterTunnelConfig> = prefFlow {
         com.freeturn.app.data.config.RouterTunnelConfig.decode(it[ROUTER_TUNNEL])
     }
+
+    /** Метаданные аккаунта VK для UI (куки живут в файле VkSessionStore, не в DataStore). */
+    val vkAccountProfileFlow: Flow<com.freeturn.app.domain.proxy.VkAccountProfile> = prefFlow { prefs ->
+        val raw = prefs[VK_ACCOUNT_PROFILE] ?: return@prefFlow com.freeturn.app.domain.proxy.VkAccountProfile()
+        runCatching {
+            val o = org.json.JSONObject(raw)
+            com.freeturn.app.domain.proxy.VkAccountProfile(
+                displayName = o.optString("displayName"),
+                screenName = o.optString("screenName"),
+                userId = o.optLong("userId"),
+                avatarPath = o.optString("avatarPath"),
+            )
+        }.getOrDefault(com.freeturn.app.domain.proxy.VkAccountProfile())
+    }.distinctUntilChanged()
+
+    suspend fun setVkAccountProfile(profile: com.freeturn.app.domain.proxy.VkAccountProfile) {
+        val json = org.json.JSONObject()
+            .put("displayName", profile.displayName)
+            .put("screenName", profile.screenName)
+            .put("userId", profile.userId)
+            .put("avatarPath", profile.avatarPath)
+            .toString()
+        context.dataStore.edit { it[VK_ACCOUNT_PROFILE] = json }
+    }
+
+    suspend fun clearVkAccountProfile() {
+        context.dataStore.edit { it.remove(VK_ACCOUNT_PROFILE) }
+    }
+
     suspend fun routerTunnelConfig() = routerTunnelFlow.first()
     suspend fun setRouterTunnelConfig(config: com.freeturn.app.data.config.RouterTunnelConfig) {
         if (config.enabled) config.validate()

@@ -55,6 +55,7 @@ class CoreProcessController(
 
     private val singBox = SingBoxTunnelManager(context)
     private val captcha = CaptchaCoordinator(context, notifier::updateCaptchaState)
+    private val vkSessions = com.freeturn.app.data.VkSessionStore(context)
     private val handler = Handler(Looper.getMainLooper())
 
     private val process = AtomicReference<Process?>(null)
@@ -69,6 +70,7 @@ class CoreProcessController(
 
     fun start() {
         notifier.resetDnsAlerts()
+        notifier.cancelCaptcha()
         userStopped.set(false)
         restartCount.set(0)
         launchProcessSession()
@@ -145,6 +147,20 @@ class CoreProcessController(
             }
         }
         ProxyServiceState.setLogsEnabled(cfg.logsEnabled)
+
+        // FTcore + VK: ядро стартует только с готовой веб-сессией (файл vk-session.json).
+        val ftCoreVk = !cfg.isRawMode && !cfg.rawVpnActive &&
+            cfg.provider == com.freeturn.app.data.config.Provider.VK
+        if (ftCoreVk && !withContext(Dispatchers.IO) { vkSessions.hasAuthorizedSession() }) {
+            ProxyServiceState.addLog("VK: требуется вход в учётную запись - откройте приложение")
+            ProxyServiceState.setVkAuthRequest(
+                com.freeturn.app.domain.VkAuthRequest(System.currentTimeMillis(), expired = false, resumeProxy = true)
+            )
+            notifier.showVkAuth()
+            ProxyServiceState.setRunning(false)
+            onStopRequested()
+            return
+        }
         val srv = prefs.serverOptsFlow.first()
         com.freeturn.app.domain.diagnostics.DiagnosticLogs.registerSecrets(buildList {
             add(srv.obfKey)
@@ -205,7 +221,8 @@ class CoreProcessController(
             cmdArgs.addAll(parts.drop(1))
         } else {
             cmdArgs.add(executable)
-            cmdArgs.addAll(CoreArgs.client(cfg, srv, selectedCarrierDns, prefs.ownClientId()))
+            cmdArgs.addAll(CoreArgs.client(cfg, srv, selectedCarrierDns, prefs.ownClientId(),
+                vkCookiesFile = if (ftCoreVk) vkSessions.file.absolutePath else null))
         }
 
         var authorizationGuard: com.freeturn.app.domain.captcha.AuthorizationProgressWatchdog? = null
@@ -216,6 +233,7 @@ class CoreProcessController(
         var startupFailed = false
         var vpnStarted = false
         var captchaSessionCounter = 0L
+        var vkSessionInvalid = false
 
         val tracker = CoreConnectionTracker(
             udpTotal = if (cfg.rawVpnActive) cfg.threads * cfg.vkLink.split(',').size else if (cfg.isRawMode) 0 else if (cfg.threads > 0) cfg.threads else 1,
@@ -235,7 +253,8 @@ class CoreProcessController(
             val rawBackend = if (cfg.rawVpnActive) {
                 com.freeturn.app.data.RuleDownloadTunnel.prepare(setOf(prefs.hotspotConfig().port))
             } else null
-            val captchaEnvironment = if (!cfg.isRawMode && cfg.provider == com.freeturn.app.data.config.Provider.VK)
+            // Captcha-IPC остался только у RAW-ядра; FTcore использует веб-сессию VK файлом.
+            val captchaEnvironment = if (cfg.rawVpnActive && cfg.provider == com.freeturn.app.data.config.Provider.VK)
                 captcha.begin(browser = false, protocol = 2, advanced = prefs.browserCaptchaFlow.first()) else emptyMap()
             com.freeturn.app.domain.diagnostics.DiagnosticLogs.registerSecrets(captchaEnvironment.values)
             val proc = withContext(Dispatchers.IO + NonCancellable) {
@@ -319,6 +338,9 @@ class CoreProcessController(
                         continue
                     }
                     val events = CoreLogParser.parse(l)
+                    if (events.any { it is CoreLogEvent.VkSessionExpired || it is CoreLogEvent.VkSessionRequired }) {
+                        vkSessionInvalid = true
+                    }
                     val trafficTotals = events.filterIsInstance<CoreLogEvent.TrafficTotals>().lastOrNull()
                     if (trafficTotals != null) {
                         ProxyServiceState.recordTrafficTotals(
@@ -447,6 +469,16 @@ class CoreProcessController(
                         withContext(Dispatchers.IO) { previous.waitForCompat(5, TimeUnit.SECONDS) }
                     }
                 }
+                // Ядро сообщило об истёкшей/отклонённой веб-сессии VK: watchdog-рестарт
+                // с мёртвыми куками бессмысленен - чистим сессию и просим вход заново.
+                if (ftCoreVk && vkSessionInvalid && !userStopped.get()) {
+                    withContext(Dispatchers.IO) { vkSessions.clear() }
+                    ProxyServiceState.addLog("VK: сессия истекла или отклонена - требуется повторный вход")
+                    ProxyServiceState.setVkAuthRequest(
+                        com.freeturn.app.domain.VkAuthRequest(System.currentTimeMillis(), expired = true, resumeProxy = true)
+                    )
+                    notifier.showVkAuth()
+                }
                 when {
                     userStopped.get() -> {
                         ProxyServiceState.setRunning(false)
@@ -454,6 +486,10 @@ class CoreProcessController(
                     }
                     startupFailed -> {
                         ProxyServiceState.addLog("Ошибка при запуске, watchdog не активирован")
+                        ProxyServiceState.setRunning(false)
+                        onStopRequested()
+                    }
+                    ftCoreVk && vkSessionInvalid -> {
                         ProxyServiceState.setRunning(false)
                         onStopRequested()
                     }

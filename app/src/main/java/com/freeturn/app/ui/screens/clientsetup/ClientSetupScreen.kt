@@ -224,8 +224,6 @@ fun ClientSetupScreen(
                         HapticUtil.perform(context, HapticUtil.Pattern.TOGGLE_ON)
                         clientEdit { it.copy(useUdp = v) }
                     },
-                    manualCaptcha = saved.manualCaptcha,
-                    onManualCaptcha = { v -> clientEdit { it.copy(manualCaptcha = v) } },
                     showBond = false,
                     bond = saved.bond,
                     // bond триггерит рестарт прокси только у активного; иначе пишем данные.

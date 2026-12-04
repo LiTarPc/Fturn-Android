@@ -39,6 +39,13 @@ sealed class StartupResult {
 data class CaptchaSession(val url: String, val sessionId: Long)
 
 /**
+ * Запрос входа в учётную запись VK для FTcore.
+ * [expired] - сессия истекла во время работы ядра; [resumeProxy] - после
+ * успешного входа перезапустить прокси с сохранённым конфигом.
+ */
+data class VkAuthRequest(val id: Long, val expired: Boolean, val resumeProxy: Boolean)
+
+/**
  * Статистика подключений ядра.
  * [active] - живые каналы.
  * [total] - целевое число каналов (0 = неизвестно).
