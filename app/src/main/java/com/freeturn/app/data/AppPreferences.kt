@@ -54,6 +54,9 @@ class AppPreferences(context: Context) {
         val HOTSPOT_PASSWORD = stringPreferencesKey("hotspot_password")
         val ROUTER_TUNNEL = stringPreferencesKey("router_tunnel")
         val VK_AUTH_MODE = stringPreferencesKey("vk_auth_mode")
+        // Только для одноразовой миграции: ключ из 4.4.3/4.4.4 (OAuth-токен VK),
+        // с 4.5.0 не используется — удаляется при первом запуске ядра.
+        private val LEGACY_VK_ACCESS_TOKEN = stringPreferencesKey("vk_access_token")
     }
 
     private fun <T> prefFlow(transform: (Preferences) -> T): Flow<T> =
@@ -142,6 +145,17 @@ class AppPreferences(context: Context) {
     suspend fun vkAuthMode(): String = vkAuthModeFlow.first()
     suspend fun setVkAuthModeAccount() {
         context.dataStore.edit { it[VK_AUTH_MODE] = "account" }
+    }
+
+    /**
+     * Одноразовая миграция с 4.4.3/4.4.4: OAuth-токен VK больше не
+     * используется (ядро работает от веб-сессии). Если ключ остался от
+     * тех версий — убираем секрет из DataStore. Идемпотентно.
+     */
+    suspend fun removeLegacyVkAccessToken() {
+        context.dataStore.edit { prefs ->
+            if (prefs.contains(LEGACY_VK_ACCESS_TOKEN)) prefs.remove(LEGACY_VK_ACCESS_TOKEN)
+        }
     }
     val hotspotConfigFlow: Flow<com.freeturn.app.data.config.HotspotConfig> = prefFlow {
         com.freeturn.app.data.config.HotspotConfig(it[HOTSPOT_PROXY_ENABLED] ?: false,

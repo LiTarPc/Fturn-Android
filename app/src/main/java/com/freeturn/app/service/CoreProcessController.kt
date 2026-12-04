@@ -202,6 +202,10 @@ class CoreProcessController(
             if (cfg.provider == com.freeturn.app.data.config.Provider.VK && !cfg.isRawMode) {
                 vkAuth.sessionFile()
             } else null
+        // Одноразовая миграция с 4.4.3/4.4.4: старый OAuth-токен VK (файл +
+        // ключ DataStore) не используется — секрет не оставляем на устройстве.
+        vkAuth.migrateLegacyTokenFile()
+        prefs.removeLegacyVkAccessToken()
         val cmdArgs = mutableListOf<String>()
 
         if (cfg.rawVpnActive) {

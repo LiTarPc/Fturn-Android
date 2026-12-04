@@ -206,6 +206,15 @@ class VkAuthManager(
     }
 
     /**
+     * Одноразовая миграция с 4.4.3/4.4.4: тогда сессия VK хранилась как
+     * OAuth access_token (файл vk-account.json). С 4.5.0 ядро работает от
+     * веб-сессии — старый файл не читается, секрет не оставляем на диске.
+     */
+    fun migrateLegacyTokenFile() {
+        runCatching { File(appContext.filesDir, "vk-account.json").delete() }
+    }
+
+    /**
      * Снимает веб-ессию VK с CookieManager WebView и пишет файл ядра.
      *
      * @return false, если кук нет либо они совпадают с последней записью
