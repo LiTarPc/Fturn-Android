@@ -176,10 +176,14 @@ fun AppNavigation(
             if (ftCoreVk && !vkAuth.sessionActive && !vkAuth.webViewOpen &&
                 !vkAuth.sheetOpen && !vkAuth.manualDialogOpen
             ) {
+                // Капча-баннер выше уже применяет statusBarsPadding(), не дублируем инсет.
+                val statusBarHandledAbove = captchaUi.isWaiting
                 com.freeturn.app.ui.screens.vkauth.VkAuthPromptBanner(
                     expired = vkAuthRequest?.expired == true,
                     onSignIn = { vkAuthViewModel.openWebLogin(startProxyOnSuccess = true) },
-                    modifier = Modifier.padding(top = Spacing.sm),
+                    modifier = Modifier
+                        .then(if (statusBarHandledAbove) Modifier else Modifier.statusBarsPadding())
+                        .padding(top = Spacing.sm),
                 )
             }
             Box(Modifier.weight(1f)) {
