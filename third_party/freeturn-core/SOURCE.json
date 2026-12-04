@@ -1,16 +1,12 @@
 {
-  "coreVersion": "4.2.7",
+  "coreVersion": "4.2.8",
   "goToolchain": "go1.26.11",
   "sourceBaseCommit": "60e4eaf34d1288ceb63db22108b8711f8dafe2da",
   "sourceRepository": "https://github.com/LiTarPc/fturn-core",
-  "sourceSnapshotSha256": "adf67a47f464490db777bb82e66764672236e85d6a6f96c39d92bdc40e8cc056",
-  "previousSourceSnapshotSha256": "5beb560d0c55516ffc2757136dec0b1c52020d9f745315bae3bafec44cf5ab5f",
-  "description": "Published source snapshot for Android Fturn 4.4.0: traffic accounting, relay buffer improvements and RAW TCP-flow scheduling as applicable.",
+  "sourceSnapshotSha256": "9e77660034d375a7c19ca8d1db5a0d38109cbab5961be8ed94945b6d0f4db959",
+  "previousSourceSnapshotSha256": "adf67a47f464490db777bb82e66764672236e85d6a6f96c39d92bdc40e8cc056",
+  "description": "VK account mode after VK disabled anonymous calls (02.12.2026, error 960/9005): -vk-auth account mode with per-join token file, VK_ANON_DISABLED/VK_AUTH_REQUIRED stdout markers.",
   "files": [
-    {
-      "path": "LICENSE",
-      "sha256": "7d4cada12bead930dc24522b92293089ce240441db6c7d7bb44f5a78d7b24fdc"
-    },
     {
       "path": "cmd/client/main.go",
       "sha256": "a07e1e0fe18f98f176905d3366ff1ba328c72cf4eef1c6d5b996ac72d166d266"
@@ -101,19 +97,19 @@
     },
     {
       "path": "internal/config/args.go",
-      "sha256": "f38d418bc21bd4d7a5c330ac62d45f73f6800ab0ecccb2436cf36dff0e2bdef3"
+      "sha256": "7a01cf3cea1fd2982b60d2d6c778e025bdedc3b579bf15cf640bee4c6e4cc502"
     },
     {
       "path": "internal/config/args_test.go",
-      "sha256": "a0b533a2062942c4529e26126f76992650fceba956d34f0c1c31d17feb1c515e"
+      "sha256": "9aeb8bea07b33a30709788c9a0eeb520defeba55bb049b6bd45948eede6ee524"
     },
     {
       "path": "internal/config/cliflags.go",
-      "sha256": "11159331f3296486c3006df153e0c25aeacbeaccbcadb29f3f8505f5a509e395"
+      "sha256": "e26c970d80271bafbd9d06d5e6d533115ded54a13d38bf6a4fbca1905b8ed806"
     },
     {
       "path": "internal/config/config.go",
-      "sha256": "66c34d1822f90690ae7b86690cac61b4f0e36254e15a474d4523f69a02703c14"
+      "sha256": "0b73294c508fcd94140e8fbde8746747c41a874b8977b0aa0da12dba11dbaa95"
     },
     {
       "path": "internal/config/config_test.go",
@@ -121,7 +117,7 @@
     },
     {
       "path": "internal/config/defaults.go",
-      "sha256": "9189fffe9cb5e167ee8e02f80604ca93ab3b91e2d9db55f7444dda51749f458a"
+      "sha256": "2ea90c4c7d51225b48181cfacfc298f0dd842f20e1883c3912ee9d1f61564329"
     },
     {
       "path": "internal/config/defaults_test.go",
@@ -141,7 +137,7 @@
     },
     {
       "path": "internal/config/raw.go",
-      "sha256": "617b5e0bd744395ac3aeffb7c9f5d40c3c700a7434cd170f288ad551602e52c2"
+      "sha256": "592c71310eb6f6ecbae2c1b45a483c122494bda10209ccbfa8e24aca4859a3ed"
     },
     {
       "path": "internal/config/raw_test.go",
@@ -157,7 +153,7 @@
     },
     {
       "path": "internal/config/validate.go",
-      "sha256": "024ac1e5300dc5090fd500a5b8ef016b58ffa33a7a05e3aa1d23146068af55f7"
+      "sha256": "d22359e3ba272daea4a9fc66769ec4cf6f2073b6819ace55f68018c84ef4fece"
     },
     {
       "path": "internal/config/validate_test.go",
@@ -397,15 +393,15 @@
     },
     {
       "path": "internal/provider/vk/internal/vkauth/cache.go",
-      "sha256": "baedcc2b9cbaf962f73d9bbbcd8e216933734961b40fa12aedfb3f1040dfee0a"
+      "sha256": "171979a8feec9dc46187e06c3a5c4826a9d005d6b26df487c405b47bcd7df6a7"
     },
     {
       "path": "internal/provider/vk/internal/vkauth/client.go",
-      "sha256": "6706de9fc2822cea705e1cc0ac7ec93f8485b68b7f691581ebcc80c1d30671f5"
+      "sha256": "1207eff312a2cc319c2e3c3d2172e7d59e8edea8e8508923f338bf65c0994a82"
     },
     {
       "path": "internal/provider/vk/internal/vkauth/client_test.go",
-      "sha256": "0dfcefbafe6f1423148e0fa7d21e5a9869c0475e10b827c972e5344ad53ec26a"
+      "sha256": "6913c000e4b9dba456990f5d92fe05e47c796431e0d3dd591bf485db11a9051c"
     },
     {
       "path": "internal/provider/vk/internal/vkauth/cooldown.go",
@@ -453,7 +449,7 @@
     },
     {
       "path": "internal/provider/vk/internal/vkauth/token.go",
-      "sha256": "7a7f8741817450155345f51d53f824b60111797a2a0a8a713f7dfbfe01ca60d5"
+      "sha256": "7944359e96dd13dacef9fd5607ce2ca5c633467108778227d67ea37355f1ed74"
     },
     {
       "path": "internal/provider/vk/internal/vkauth/token_anon.go",
@@ -461,11 +457,11 @@
     },
     {
       "path": "internal/provider/vk/internal/vkauth/token_call.go",
-      "sha256": "088f2461749fcb16798e6ddf2a2b60ec8a20037fa0de39f0efe081deb3466ac0"
+      "sha256": "c961e1016a27681f93a5ca1c32957e47794482fc3b3530a0a2e98efeb9e43bce"
     },
     {
       "path": "internal/provider/vk/internal/vkauth/token_creds.go",
-      "sha256": "fd1c3d601e09263efefbffbdf6713cfac926d1f3e1ce1f2245b0e8402edec4e8"
+      "sha256": "5e546c99343250a0d361b4dcc4cc249f7469dd9d64d7b123e075702b0c8369cb"
     },
     {
       "path": "internal/provider/vk/internal/vkauth/token_oksession.go",
@@ -477,7 +473,19 @@
     },
     {
       "path": "internal/provider/vk/internal/vkauth/types.go",
-      "sha256": "98852846e357e167e63abd3fa3d3f59138ad6e4d5939edb04f013834d830aeca"
+      "sha256": "90a0a7f2c92184760f3a84f885db5b84006b55e31096bec1e9b5b09b2cef4d7e"
+    },
+    {
+      "path": "internal/provider/vk/internal/vkauth/vk_account.go",
+      "sha256": "c947a85427e2cf9c9719388e4f949170dc7f7dd9247a39de80c3ab659a7e1daf"
+    },
+    {
+      "path": "internal/provider/vk/internal/vkauth/vk_anon_disabled.go",
+      "sha256": "edd0d6417ab1f01cde5cd6fc14aa8dd11b7a5dd97bad440a790aa73f0b9d36d0"
+    },
+    {
+      "path": "internal/provider/vk/internal/vkauth/vk_anon_disabled_test.go",
+      "sha256": "db8f38ba7b3ffde9c4f477e5f58c04ec662fa09bc527b3c41ea7dde3abd1c79e"
     },
     {
       "path": "internal/provider/vk/ipc.go",
@@ -489,7 +497,7 @@
     },
     {
       "path": "internal/provider/vk/vk.go",
-      "sha256": "ead70fc994bcf4eda7a053f5ee7428baa53910a7036cfe7d563c6847f9be09e6"
+      "sha256": "3544e6a696d87126079e04aefef9ba4718cad4a645a359627a8226562ed5018b"
     },
     {
       "path": "internal/proxy/allocpace/allocpace.go",
@@ -621,11 +629,11 @@
     },
     {
       "path": "internal/session/provider.go",
-      "sha256": "fde0e77b0c8749088eca47342681bfe547b6c85c5c411c896c7635db0b26cf97"
+      "sha256": "1638a61595699b2de75b051e672928ac6599befe2f69a8881b597e74807aad72"
     },
     {
       "path": "internal/session/session.go",
-      "sha256": "930ed26dcc2b878a6573e7a9ffa799fa733ee78e3e02c7562ed9f101bfddbc81"
+      "sha256": "4b355c1d823421aa3bf4e701ecea3398e6b65f11097e1dd2ebef4d5997d8ca0d"
     },
     {
       "path": "internal/session/session_test.go",
@@ -856,8 +864,8 @@
       "sha256": "b997cffdfac42429d28995274bc1b8089e410c46d562ba0060224b1c240c3250"
     },
     {
-      "path": "mobile/README.md",
-      "sha256": "7b9dbd5dce3a5bba5f27dcff480d983dd097d148f5b4cdca5995ce536e2fe424"
+      "path": "LICENSE",
+      "sha256": "7d4cada12bead930dc24522b92293089ce240441db6c7d7bb44f5a78d7b24fdc"
     },
     {
       "path": "mobile/api.go",
@@ -880,6 +888,10 @@
       "sha256": "df71c43752fcbe48825eb989e3f123f3d01743751ef40c4dc6d05186865e75d7"
     },
     {
+      "path": "mobile/README.md",
+      "sha256": "7b9dbd5dce3a5bba5f27dcff480d983dd097d148f5b4cdca5995ce536e2fe424"
+    },
+    {
       "path": "mobile/shutdown_test.go",
       "sha256": "513bdbff295693e4cd5499073b811c2969e2cbbd13a96091b67dcfd065b099f2"
     },
@@ -894,10 +906,6 @@
     {
       "path": "third_party/licenses/free-turn-proxy-HBL.txt",
       "sha256": "df093b08de5f29f8bef8ada96765d606be442f4e677f377bfa7444b2803527fc"
-    },
-    {
-      "path": "third_party/smux/LICENSE",
-      "sha256": "4d853d6e64790ccada70727c25334c50529b25ce57048129aaf6f8b0f2208516"
     },
     {
       "path": "third_party/smux/alloc.go",
@@ -920,6 +928,10 @@
       "sha256": "6a380ed0b1af2429ae73e40561f577fc773f8d7f380e2dc5e10b7b4512da356b"
     },
     {
+      "path": "third_party/smux/LICENSE",
+      "sha256": "4d853d6e64790ccada70727c25334c50529b25ce57048129aaf6f8b0f2208516"
+    },
+    {
       "path": "third_party/smux/mux.go",
       "sha256": "7ee97437b6414da39cb74c57d0784c91b64780afddda5a1e89c6aeeb251470ad"
     },
@@ -940,26 +952,6 @@
       "sha256": "ab9612c30a49d6a21dce5c630aaa73be49a6adfbde79f294a7e37c9f621ae19f"
     },
     {
-      "path": "third_party/turn/FTURN_PATCHES.md",
-      "sha256": "4ba405785b68cce39562f95e728ff3fdd21276a979ab32006f9e6ec71f59c06f"
-    },
-    {
-      "path": "third_party/turn/LICENSE",
-      "sha256": "6483daf6c8aa2c8192528e60be098aa82dd18f6d7b96dc8246f4f7c3333fbf3f"
-    },
-    {
-      "path": "third_party/turn/LICENSES/CC0-1.0.txt",
-      "sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
-    },
-    {
-      "path": "third_party/turn/LICENSES/MIT.txt",
-      "sha256": "b85dcd3e453d05982552c52b5fc9e0bdd6d23c6f8e844b984a88af32570b0cc0"
-    },
-    {
-      "path": "third_party/turn/README.md",
-      "sha256": "1764e1db1ff90f7d573e0e0f797e8ddf5eed202dbf77c5b3f0cd16a0dd8f9428"
-    },
-    {
       "path": "third_party/turn/addr_family.go",
       "sha256": "6457f6f5afbd6c22e19073a969d983a62300d66118a4465346a6606dd42f386b"
     },
@@ -974,6 +966,10 @@
     {
       "path": "third_party/turn/errors.go",
       "sha256": "a76483c991764edbf94fa523f2b780c32edb86eea18b621a8bfccbd97dbd94e4"
+    },
+    {
+      "path": "third_party/turn/FTURN_PATCHES.md",
+      "sha256": "4ba405785b68cce39562f95e728ff3fdd21276a979ab32006f9e6ec71f59c06f"
     },
     {
       "path": "third_party/turn/go.mod",
@@ -1324,6 +1320,18 @@
       "sha256": "a9490bc0fb55855a7d1724cdb81b4632ab853ad97a734aed709c50e3b209b55d"
     },
     {
+      "path": "third_party/turn/LICENSE",
+      "sha256": "6483daf6c8aa2c8192528e60be098aa82dd18f6d7b96dc8246f4f7c3333fbf3f"
+    },
+    {
+      "path": "third_party/turn/LICENSES/CC0-1.0.txt",
+      "sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
+    },
+    {
+      "path": "third_party/turn/LICENSES/MIT.txt",
+      "sha256": "b85dcd3e453d05982552c52b5fc9e0bdd6d23c6f8e844b984a88af32570b0cc0"
+    },
+    {
       "path": "third_party/turn/listener_failure_test.go",
       "sha256": "cd5dadb64dbc313d223b854a1fa97dbcd6a3a79a4a44853f169fa9f64c39ade1"
     },
@@ -1334,6 +1342,10 @@
     {
       "path": "third_party/turn/lt_cred_test.go",
       "sha256": "5c69635937f0cd7a0e685ca90b3c2548ba341c1617a5256e83327621ddf07525"
+    },
+    {
+      "path": "third_party/turn/README.md",
+      "sha256": "1764e1db1ff90f7d573e0e0f797e8ddf5eed202dbf77c5b3f0cd16a0dd8f9428"
     },
     {
       "path": "third_party/turn/relay_address_generator_none.go",
