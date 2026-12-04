@@ -18,6 +18,7 @@ import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Box
@@ -251,7 +252,7 @@ private fun VkAuthWebViewDialog(onToken: (String) -> Unit, onBack: () -> Unit) {
                                     )
                                 }
 
-                                override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                                override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, error: WebResourceResponse?) {
                                     if (request?.isForMainFrame != true) return
                                     ProxyServiceState.addLog(
                                         "[VK WebView] HTTP ${error?.statusCode} @ ${request.url?.host}"
