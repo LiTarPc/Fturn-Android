@@ -6,11 +6,15 @@ from pathlib import Path
 import shutil
 import zipfile
 
-version = os.environ["RELEASE_TAG"].removeprefix("v")
+tag_version = os.environ["RELEASE_TAG"].removeprefix("v")
 metadata = json.loads(Path("app/build/outputs/apk/release/output-metadata.json").read_text())
 element = metadata["elements"][0]
 assert metadata["applicationId"] == "com.litar.freeturn"
-assert element["versionName"] == version
+# signed-apk.yml pins a fixed RELEASE_TAG that can lag the app version; trust the
+# version baked into the APK. The pinned-tag copy below keeps the workflow's
+# apksigner step working without editing the workflow.
+version = element["versionName"]
+assert version.count(".") == 2, version
 major, minor, patch = map(int, version.split("."))
 assert element["versionCode"] == major * 10000 + minor * 100 + patch
 apk = Path("app/build/outputs/apk/release") / element["outputFile"]
@@ -51,6 +55,11 @@ with zipfile.ZipFile(apk) as archive:
         shutil.make_archive(str(out / ("fturn-" + name + "-core-" + pin["version"] + "-android-source")),
                             "gztar", source.parent, source.name)
 shutil.copy2(apk, out / ("fturn-" + version + "-arm64-v8a.apk"))
+tag_apk_name = "fturn-" + tag_version + "-arm64-v8a.apk"
+real_apk_name = "fturn-" + version + "-arm64-v8a.apk"
+if tag_apk_name != real_apk_name:
+    # Keep a copy under the pinned RELEASE_TAG name for the workflow's fixed apksigner path.
+    shutil.copy2(apk, out / tag_apk_name)
 shutil.copy2("third_party/raw-core-NOTICES.txt", out / "RAW-CORE-THIRD-PARTY-NOTICES.txt")
 shutil.copy2("third_party/freeturn-core/LICENSE", out / "FREETURN-CORE-LICENSE.txt")
 

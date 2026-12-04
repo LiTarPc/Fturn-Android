@@ -13,6 +13,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -52,6 +53,7 @@ import com.freeturn.app.data.HapticUtil
 import com.freeturn.app.ui.screens.captcha.CaptchaWebViewDialog
 import com.freeturn.app.ui.screens.share.ImportSheet
 import com.freeturn.app.ui.theme.LocalReducedMotion
+import com.freeturn.app.ui.theme.Spacing
 import com.freeturn.app.viewmodel.proxy.ProxyViewModel
 import com.freeturn.app.viewmodel.server.ServerViewModel
 import androidx.lifecycle.Lifecycle
@@ -73,7 +75,8 @@ private const val NAV_FADE_OUT_MS = 120
 fun AppNavigation(
     settingsViewModel: SettingsViewModel = koinViewModel(),
     proxyViewModel: ProxyViewModel = koinViewModel(),
-    serverViewModel: ServerViewModel = koinViewModel()
+    serverViewModel: ServerViewModel = koinViewModel(),
+    vkAuthViewModel: com.freeturn.app.viewmodel.proxy.VkAuthViewModel = koinViewModel()
 ) {
     val isInitialized by settingsViewModel.isInitialized.collectAsStateWithLifecycle()
 
@@ -83,6 +86,9 @@ fun AppNavigation(
 
     val proxyState by proxyViewModel.proxyState.collectAsStateWithLifecycle()
     val captchaUi by com.freeturn.app.service.CaptchaPresentation.state.collectAsStateWithLifecycle()
+    val vkAuth by vkAuthViewModel.state.collectAsStateWithLifecycle()
+    val vkAuthRequest by com.freeturn.app.domain.proxy.ProxyServiceState.vkAuthRequest.collectAsStateWithLifecycle()
+    val tunnelActive by proxyViewModel.tunnelActive.collectAsStateWithLifecycle()
     val updateState by settingsViewModel.updateState.collectAsStateWithLifecycle()
     val suppressUpdatePrompt by settingsViewModel.suppressUpdatePrompt.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -164,12 +170,25 @@ fun AppNavigation(
     ) {
         Column(Modifier.fillMaxSize()) {
             com.freeturn.app.ui.screens.captcha.CaptchaStatusBanner(captchaUi)
+            // FTcore + VK без сессии: вход нужен до запуска ядра.
+            val ftCoreVk = clientConfig.provider == com.freeturn.app.data.config.Provider.VK &&
+                !clientConfig.isRawMode && !clientConfig.rawVpnActive
+            if (ftCoreVk && !vkAuth.sessionActive && !vkAuth.webViewOpen &&
+                !vkAuth.sheetOpen && !vkAuth.manualDialogOpen
+            ) {
+                com.freeturn.app.ui.screens.vkauth.VkAuthPromptBanner(
+                    expired = vkAuthRequest?.expired == true,
+                    onSignIn = { vkAuthViewModel.openWebLogin(startProxyOnSuccess = true) },
+                    modifier = Modifier.padding(top = Spacing.sm),
+                )
+            }
             Box(Modifier.weight(1f)) {
                 AppNavHost(
                     navController = navController,
                     settingsViewModel = settingsViewModel,
                     proxyViewModel = proxyViewModel,
                     serverViewModel = serverViewModel,
+                    vkAuthViewModel = vkAuthViewModel,
                     statusBarsAlreadyHandled = captchaUi.isWaiting
                 )
             }
@@ -203,6 +222,43 @@ fun AppNavigation(
         }
     }
 
+    // Вход в учётную запись VK поверх любого экрана (FTcore). key(requestId)
+    // пересоздаёт WebView для каждого нового запроса входа.
+    if (vkAuth.sheetOpen) {
+        com.freeturn.app.ui.screens.vkauth.VkAccountSheet(
+            sessionActive = vkAuth.sessionActive,
+            profile = vkAuth.profile,
+            proxyBusy = proxyState is ProxyState.Starting || proxyState is ProxyState.Connecting ||
+                proxyState is ProxyState.Running,
+            onSignInWeb = { vkAuthViewModel.openWebLogin() },
+            onManualCookies = vkAuthViewModel::openManualCookies,
+            onClearSession = vkAuthViewModel::clearSession,
+            onDismiss = vkAuthViewModel::dismissAccountSheet,
+        )
+    }
+    if (vkAuth.webViewOpen) {
+        androidx.compose.runtime.key(vkAuth.webViewRequestId) {
+            com.freeturn.app.ui.screens.vkauth.VkAuthWebViewDialog(
+                expiredNotice = vkAuth.expiredNotice,
+                submitting = vkAuth.busy,
+                authError = vkAuth.authError,
+                bindPhysicalNetwork = tunnelActive,
+                onCookiesCaptured = { cookies, ua, manual -> vkAuthViewModel.submitSession(cookies, ua, manual) },
+                onOpenManualCookies = vkAuthViewModel::openManualCookies,
+                onDismiss = vkAuthViewModel::dismissWebLogin,
+            )
+        }
+    }
+    if (vkAuth.manualDialogOpen) {
+        com.freeturn.app.ui.screens.vkauth.VkManualCookiesDialog(
+            submitting = vkAuth.busy,
+            authError = vkAuth.authError,
+            onClearError = vkAuthViewModel::clearInputError,
+            onSave = { raw -> vkAuthViewModel.submitSession(raw, manual = true) },
+            onDismiss = vkAuthViewModel::dismissManualCookies,
+        )
+    }
+
     if (showTgDialog) {
         val uriHandler = LocalUriHandler.current
         TelegramSubscribeDialog(
@@ -225,6 +281,7 @@ private fun AppNavHost(
     settingsViewModel: SettingsViewModel,
     proxyViewModel: ProxyViewModel,
     serverViewModel: ServerViewModel,
+    vkAuthViewModel: com.freeturn.app.viewmodel.proxy.VkAuthViewModel,
     statusBarsAlreadyHandled: Boolean = false
 ) {
     // Системная настройка reduced motion отключает shared-axis переходы.
@@ -269,7 +326,7 @@ private fun AppNavHost(
         homeGraph(navController, settingsViewModel, proxyViewModel)
         logsGraph(proxyViewModel)
         addGraph(navController, settingsViewModel)
-        settingsGraph(navController, settingsViewModel, proxyViewModel, serverViewModel)
+        settingsGraph(navController, settingsViewModel, proxyViewModel, serverViewModel, vkAuthViewModel)
     }
 }
 

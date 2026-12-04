@@ -61,8 +61,13 @@ const (
 )
 
 type VKOpts struct {
-	Links           []string
-	StreamsPerCred  int
+	Links          []string
+	StreamsPerCred int
+	// CookiesFile - путь к файлу с куками VK или vk_session.json; иначе сохранённая
+	// сессия в statedir или VK_COOKIES.
+	CookiesFile string
+	// ManualCaptcha/AdvancedCaptcha устарели: VK требует вход в учётную запись,
+	// captcha-путь удалён. Поля принимаются для совместимости конфигов и игнорируются.
 	ManualCaptcha   bool
 	AdvancedCaptcha bool
 	Platform        Platform

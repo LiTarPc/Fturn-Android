@@ -11,6 +11,8 @@ sealed interface CoreLogEvent {
     data class TrafficTotals(val txBytes: Long, val rxBytes: Long) : CoreLogEvent
     data object QuotaError : CoreLogEvent
     data object DnsFallbackToDoh : CoreLogEvent
+    data object VkSessionExpired : CoreLogEvent
+    data object VkSessionRequired : CoreLogEvent
 }
 
 object CoreLogParser {
@@ -52,6 +54,10 @@ object CoreLogParser {
             events += CoreLogEvent.CaptchaUrl(it.groupValues[1])
         }
 
+        // Маркеры веб-сессии VK (free-turn-proxy 5.x): ядро завершилось, нужен вход.
+        if (line.contains("VK_SESSION_EXPIRED")) events += CoreLogEvent.VkSessionExpired
+        if (line.contains("VK_SESSION_REQUIRED")) events += CoreLogEvent.VkSessionRequired
+
         if (line.contains("[VK Auth] Failed") ||
             line.contains("[VK Auth] Success") ||
             line.contains("[Captcha] Got token from browser") ||
@@ -78,7 +84,9 @@ object CoreLogParser {
         if (lower.startsWith("panic:") ||
             lower.startsWith("fatal error:") ||
             lower.contains("all vk credentials failed") ||
-            lower.contains("fatal_captcha")
+            lower.contains("fatal_captcha") ||
+            lower.contains("invalid_join_link") ||
+            lower.contains("call_full")
         ) {
             events += CoreLogEvent.FatalStartup(line)
         }

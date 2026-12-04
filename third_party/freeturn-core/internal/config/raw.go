@@ -32,6 +32,7 @@ type raw struct {
 	ObfTiming  time.Duration
 	GenObfKey  bool
 
+	VKCookiesFile   string
 	ManualCaptcha   bool
 	AdvancedCaptcha bool
 	AutoCaptcha     bool
@@ -152,6 +153,7 @@ func assemble(r raw) (*Client, error) {
 		VK: VKOpts{
 			Links:           normalizeVKLinks(r.Links, r.Link),
 			StreamsPerCred:  r.StreamsPerCred,
+			CookiesFile:     strings.TrimSpace(r.VKCookiesFile),
 			ManualCaptcha:   r.ManualCaptcha || !r.AutoCaptcha,
 			AdvancedCaptcha: r.AdvancedCaptcha,
 			Platform:        platform,

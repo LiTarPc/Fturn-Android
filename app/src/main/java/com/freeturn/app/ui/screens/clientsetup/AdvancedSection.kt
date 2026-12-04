@@ -21,15 +21,13 @@ import com.freeturn.app.ui.components.SettingsSwitchRow
 import com.freeturn.app.ui.util.redact
 
 /**
- * "Дополнительно": транспорт TURN (tcp/udp, ортогонален режиму туннеля), сегментированная
- * группа свитчей (капча + bond - bond только в TCP-режиме), альтернативный TURN-узел.
+ * "Дополнительно": транспорт TURN (tcp/udp, ортогонален режиму туннеля), bond
+ * (только в TCP-режиме), альтернативный TURN-узел. Вход в VK заменил captcha-тумблер.
  */
 @Composable
 internal fun AdvancedSection(
     useUdp: Boolean,
     onUseUdp: (Boolean) -> Unit,
-    manualCaptcha: Boolean,
-    onManualCaptcha: (Boolean) -> Unit,
     showBond: Boolean,
     bond: Boolean,
     onBond: (Boolean) -> Unit,
@@ -62,20 +60,10 @@ internal fun AdvancedSection(
         }
     }
 
-    // Капча + Bond - сегментированная группа свитчей.
     // Bond - client-only флаг (сервер детектит сам), только в TCP-режиме.
-    val toggleCount = if (showBond) 2 else 1
-    SettingsGroup {
-        SettingsGroupItem(0, toggleCount) {
-            SettingsSwitchRow(
-                title = stringResource(R.string.manual_captcha),
-                subtitle = stringResource(R.string.manual_captcha_desc),
-                checked = manualCaptcha,
-                onCheckedChange = onManualCaptcha
-            )
-        }
-        if (showBond) {
-            SettingsGroupItem(1, toggleCount) {
+    if (showBond) {
+        SettingsGroup {
+            SettingsGroupItem(0, 1) {
                 SettingsSwitchRow(
                     title = stringResource(R.string.client_bond),
                     subtitle = stringResource(R.string.client_bond_desc),

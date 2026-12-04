@@ -12,7 +12,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/LiTarPc/fturn-core/internal/captchaipc"
 	"github.com/LiTarPc/fturn-core/internal/clientid"
 	"github.com/LiTarPc/fturn-core/internal/config"
 	"github.com/LiTarPc/fturn-core/internal/logx"
@@ -101,41 +100,18 @@ func main() {
 		os.Exit(1)
 	}()
 
-	deps := session.Deps{Logger: logger, Solver: vk.DefaultManualSolver}
-	if os.Getenv("FREETURN_TRAFFIC_STATS") == "1" {
-		deps.Options.Traffic = true
-	}
-	for _, prefix := range []string{"FREETURN_", "FREETURN_TURN_", "FREETURN_RAW_"} {
-		if os.Getenv(prefix+"ADVANCED_CAPTCHA") == "1" {
-			cfg.VK.AdvancedCaptcha = true
-		}
-	}
-	host, err := captchaipc.FromEnvironment(ctx)
-	if err != nil {
-		logger.Errorf("captcha IPC: %v", err)
-		os.Exit(1)
-	}
-	if host == nil && cfg.VK.AdvancedCaptcha {
-		gate := vk.NewAuthGate()
-		deps.AuthControl = gate
-		deps.CaptchaActive = gate.Active
-	}
-	if host != nil {
-		defer func() { _ = host.Close() }()
-		if cfg.VK.AdvancedCaptcha && !cfg.VK.ManualCaptcha && host.Protocol() != 2 {
-			logger.Errorf("advanced captcha requires IPC protocol 2")
-			_ = host.Close()
+	var vkAccount *vk.Account
+	if cfg.Provider.Name == config.ProviderVK {
+		vkAccount, err = initVKAccount(cfg, logger)
+		if err != nil {
+			logger.Errorf("%v", err)
 			os.Exit(1)
 		}
-		deps.AuthControl = host
-		deps.CaptchaActive = host.Active
-		deps.Solver = vk.IPCManualSolver(host, "manual")
-		deps.PowCapture = vk.IPCPowCapture(host)
-		for _, prefix := range []string{"FREETURN_", "FREETURN_TURN_", "FREETURN_RAW_"} {
-			if os.Getenv(prefix+"BROWSER_CAPTCHA") == "1" && !cfg.VK.AdvancedCaptcha && !cfg.VK.ManualCaptcha {
-				deps.BrowserSolver = vk.IPCManualSolver(host, "browser")
-			}
-		}
+	}
+
+	deps := session.Deps{Logger: logger, VKAccount: vkAccount}
+	if os.Getenv("FREETURN_TRAFFIC_STATS") == "1" {
+		deps.Options.Traffic = true
 	}
 	sess, err := session.New(cfg, deps)
 	if err != nil {
@@ -150,13 +126,65 @@ func main() {
 	}
 
 	if err := sess.Run(ctx); err != nil {
-		if errors.Is(err, udprelay.ErrFatal) {
+		switch {
+		case errors.Is(err, vk.ErrSessionRequired), errors.Is(err, vk.ErrSessionExpired):
+			logger.Errorf("сессия VK истекла или отклонена - обновите куки через VK_COOKIES или -vk-cookies-file: %v", err)
+		case errors.Is(err, udprelay.ErrFatal):
 			logger.Errorf("fatal: %v", err)
-		} else {
+		default:
 			logger.Errorf("%v", err)
 		}
 		os.Exit(1)
 	}
+}
+
+// initVKAccount загружает веб-сессию VK из -vk-cookies-file, VK_COOKIES или statedir.
+func initVKAccount(cfg *config.Client, logger logx.Logger) (*vk.Account, error) {
+	initial, statePaths, err := resolveVKSession(cfg.VK.CookiesFile, logger)
+	if err != nil {
+		return nil, err
+	}
+	return vk.NewAccount(vk.AccountConfig{
+		Platform:          string(cfg.VK.Platform),
+		FingerprintSeed:   cfg.ClientID,
+		StatePaths:        statePaths,
+		KeepStateOnExpire: cfg.VK.CookiesFile != "",
+		Initial:           initial,
+		Log:               logger,
+	}), nil
+}
+
+func resolveVKSession(cookiesFile string, logger logx.Logger) (vk.SessionData, []string, error) {
+	if cookiesFile != "" {
+		s, err := vk.LoadSessionFile(cookiesFile)
+		if err != nil {
+			return vk.SessionData{}, nil, fmt.Errorf("vk session file %q: %w", cookiesFile, err)
+		}
+		return s, []string{cookiesFile}, nil
+	}
+
+	paths := vk.DefaultSessionPaths()
+	if envCookies := strings.TrimSpace(os.Getenv("VK_COOKIES")); envCookies != "" {
+		s, err := vk.ParseSessionInput(envCookies)
+		if err != nil {
+			return vk.SessionData{}, nil, fmt.Errorf("VK_COOKIES: %w", err)
+		}
+		if envUA := strings.TrimSpace(os.Getenv("VK_USER_AGENT")); envUA != "" && !strings.ContainsAny(envUA, "\r\n") {
+			s.UserAgent = envUA
+		}
+		if !vk.SaveSession(paths, s) {
+			logger.Warnf("сессия VK не сохранена на диск (%v)", paths)
+		}
+		return s, paths, nil
+	}
+
+	s, ok := vk.LoadSession(paths)
+	if !ok {
+		return vk.SessionData{}, nil, fmt.Errorf(
+			"сессия VK не найдена: задайте переменную окружения VK_COOKIES или флаг -vk-cookies-file (куки из браузера с vk.ru)",
+		)
+	}
+	return s, paths, nil
 }
 
 func reportTrafficLoop(ctx context.Context, sess *session.Session, logger logx.Logger) {

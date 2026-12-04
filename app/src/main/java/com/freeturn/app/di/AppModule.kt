@@ -14,6 +14,7 @@ import com.freeturn.app.domain.share.ShareRepository
 import com.freeturn.app.domain.ssh.SshRepository
 import com.freeturn.app.viewmodel.share.ImportViewModel
 import com.freeturn.app.viewmodel.proxy.ProxyViewModel
+import com.freeturn.app.viewmodel.proxy.VkAuthViewModel
 import com.freeturn.app.viewmodel.server.ServerSetupViewModel
 import com.freeturn.app.viewmodel.server.ServerViewModel
 import com.freeturn.app.viewmodel.settings.SettingsViewModel
@@ -24,8 +25,10 @@ import org.koin.dsl.module
 
 val appModule = module {
     single { AppPreferences(androidContext()) }
+    single { com.freeturn.app.data.VkSessionStore(androidContext()) }
+    single { com.freeturn.app.domain.proxy.VkSessionVerifier(androidContext()) }
     single<ProxyServiceLauncher> { AndroidProxyServiceLauncher(androidContext()) }
-    single { LocalProxyManager(get()) }
+    single { LocalProxyManager(get(), vkSessions = get()) }
     // factory: каждому потребителю свой SSHManager - lastSeenFingerprint (TOFU) не должен
     // делиться между живой сессией и мастером/шарингом.
     factory { SSHManager() }
@@ -40,6 +43,7 @@ val appModule = module {
     single { LinkImportBus() }
 
     viewModelOf(::ProxyViewModel)
+    viewModelOf(::VkAuthViewModel)
     viewModelOf(::ServerViewModel)
     viewModelOf(::SettingsViewModel)
     viewModelOf(::ShareViewModel)

@@ -586,4 +586,44 @@
     <string name="auth_integration_error_title">Проверка подключения несовместима</string>
     <string name="auth_integration_error_desc">Не удалось запустить проверку с этой версией приложения. Обновите приложение.</string>
     <string name="auth_channels">Доступно каналов: %1$d из %2$d</string>
+    <string name="vk_account_title">Аккаунт VK</string>
+    <string name="vk_account_settings_desc">Войдите в аккаунт для подключения через Relay</string>
+    <string name="vk_account_explanation">Веб-сессия VK используется для получения реквизитов звонка (Relay). Данные хранятся локально на этом устройстве.</string>
+    <string name="vk_account_status_active">Сессия активна</string>
+    <string name="vk_account_status_inactive">Вход не выполнен</string>
+    <string name="vk_account_status_required">Требуется вход</string>
+    <string name="vk_account_sign_in">Войти через VK</string>
+    <string name="vk_account_sign_in_short">Войти</string>
+    <string name="vk_account_relogin">Сменить аккаунт</string>
+    <string name="vk_account_relogin_desc">Войти заново или обновить сессию VK</string>
+    <string name="vk_account_logout">Выйти из аккаунта</string>
+    <string name="vk_account_logout_desc">Удалить сохранённую веб-сессию VK</string>
+    <string name="vk_account_logout_confirm_title">Выйти из аккаунта VK?</string>
+    <string name="vk_account_logout_confirm_desc">Сохранённая сессия VK будет удалена с устройства. Для следующего запуска через Relay понадобится войти снова.</string>
+    <string name="vk_account_logout_confirm_busy_desc">Сохранённая сессия VK будет удалена. Текущее подключение запросит повторный вход при обновлении реквизитов.</string>
+    <string name="vk_account_logout_confirm_btn">Выйти</string>
+    <string name="vk_auth_title">Вход в VK</string>
+    <string name="vk_auth_subtitle">Войдите в свой аккаунт</string>
+    <string name="vk_auth_verifying">Проверка сессии…</string>
+    <string name="vk_auth_close">Закрыть</string>
+    <string name="vk_auth_reload">Обновить страницу</string>
+    <string name="vk_auth_done">Проверить</string>
+    <string name="vk_auth_expired_banner">Сессия VK истекла - войдите снова, чтобы продолжить подключение</string>
+    <string name="vk_auth_not_finished_error">Вход ещё не завершён - завершите авторизацию на странице VK</string>
+    <string name="vk_auth_network_error">Не удалось проверить сессию - проверьте подключение к сети</string>
+    <string name="vk_auth_page_load_error">Не удалось загрузить страницу входа VK</string>
+    <string name="vk_auth_manual_action">Ввести cookies вручную</string>
+    <string name="vk_auth_manual_desc">Вставить строку Cookie или vk_session.json</string>
+    <string name="vk_auth_manual_title">Cookies сессии VK</string>
+    <string name="vk_auth_manual_hint">Вставьте строку заголовка Cookie с vk.ru или содержимое файла vk_session.json.</string>
+    <string name="vk_auth_manual_label">Cookies или JSON</string>
+    <string name="vk_auth_manual_placeholder" translatable="false">remixsid=…</string>
+    <string name="vk_auth_manual_invalid">Неверный формат - вставьте пары name=value или валидный JSON</string>
+    <string name="vk_auth_manual_rejected">Сессия недействительна или истекла - проверьте cookies</string>
+    <string name="vk_banner_missing_title">Войдите в аккаунт VK</string>
+    <string name="vk_banner_missing_desc">Необходимо для работы через Relay</string>
+    <string name="vk_banner_expired_title">Требуется вход в VK</string>
+    <string name="vk_banner_expired_desc">Сессия истекла - войдите для продолжения</string>
+    <string name="notif_vk_auth_title">Требуется вход в VK</string>
+    <string name="notif_vk_auth_text">Откройте приложение и войдите в аккаунт VK, чтобы продолжить подключение</string>
 </resources>

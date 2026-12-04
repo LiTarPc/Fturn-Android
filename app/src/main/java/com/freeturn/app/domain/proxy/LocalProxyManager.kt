@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 class LocalProxyManager(
     private val launcher: ProxyServiceLauncher,
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.Main + SupervisorJob()),
+    private val vkSessions: com.freeturn.app.data.VkSessionStore? = null,
 ) {
 
     private val _proxyState = MutableStateFlow<ProxyState>(ProxyState.Idle)
@@ -135,6 +136,21 @@ class LocalProxyManager(
         if (cfg.isRawMode && cfg.rawCommand.isBlank()) {
             setErrorWithAutoReset("Не задана raw-команда")
             return
+        }
+
+        // FTcore требует веб-сессию VK до старта: без кук ядро сразу завершится.
+        // Показываем вход, после успешной авторизации VkAuthViewModel повторит startProxy.
+        if (vkSessions != null && !cfg.isRawMode && !cfg.rawVpnActive &&
+            cfg.provider == com.freeturn.app.data.config.Provider.VK
+        ) {
+            val hasSession = kotlinx.coroutines.withContext(Dispatchers.IO) { vkSessions.hasAuthorizedSession() }
+            if (!hasSession) {
+                ProxyServiceState.setVkAuthRequest(
+                    com.freeturn.app.domain.VkAuthRequest(System.currentTimeMillis(), expired = false, resumeProxy = true)
+                )
+                _proxyState.value = ProxyState.Idle
+                return
+            }
         }
 
         val startVersion = commandVersion.value + 1

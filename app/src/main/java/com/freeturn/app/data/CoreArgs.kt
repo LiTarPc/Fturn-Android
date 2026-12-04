@@ -14,6 +14,7 @@ CoreArgs {
         srv: ServerOpts,
         carrierDns: String? = null,
         ownClientId: String? = null,
+        vkCookiesFile: String? = null,
     ): List<String> = buildList {
         add("-peer"); add(cfg.serverAddress)
         add("-provider"); add(cfg.provider)
@@ -29,7 +30,10 @@ CoreArgs {
             add("-obf-profile"); add(srv.obfProfile)
             add("-obf-key"); add(srv.obfKey)
         }
-        if (cfg.manualCaptcha) add("-manual-captcha")
+        // Вход в учётную запись VK заменил captcha: ядро получает веб-сессию файлом.
+        if (cfg.provider == Provider.VK && vkCookiesFile != null) {
+            add("-vk-cookies-file"); add(vkCookiesFile)
+        }
         if (cfg.provider == Provider.VK) { add("-platform"); add("mobile") }
         if (cfg.debugMode) add("-debug")
         val manualDns = DnsList.normalize(cfg.customDns)

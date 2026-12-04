@@ -45,6 +45,9 @@ object ProxyServiceState {
     private val _captchaUi = MutableStateFlow(com.freeturn.app.domain.captcha.CaptchaUiState())
     val captchaUi: StateFlow<com.freeturn.app.domain.captcha.CaptchaUiState> = _captchaUi.asStateFlow()
 
+    private val _vkAuthRequest = MutableStateFlow<com.freeturn.app.domain.VkAuthRequest?>(null)
+    val vkAuthRequest: StateFlow<com.freeturn.app.domain.VkAuthRequest?> = _vkAuthRequest.asStateFlow()
+
     private val _connectionStats = MutableStateFlow(ConnectionStats.IDLE)
     val connectionStats: StateFlow<ConnectionStats> = _connectionStats.asStateFlow()
 
@@ -122,6 +125,8 @@ object ProxyServiceState {
     }
 
     fun setCaptchaUi(value: com.freeturn.app.domain.captcha.CaptchaUiState) { _captchaUi.value = value }
+
+    fun setVkAuthRequest(value: com.freeturn.app.domain.VkAuthRequest?) { _vkAuthRequest.value = value }
 
     fun setConnectionStats(stats: ConnectionStats) {
         _connectionStats.value = stats

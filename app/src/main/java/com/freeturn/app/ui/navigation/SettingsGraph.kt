@@ -23,7 +23,8 @@ internal fun NavGraphBuilder.settingsGraph(
     navController: NavHostController,
     settingsViewModel: SettingsViewModel,
     proxyViewModel: ProxyViewModel,
-    serverViewModel: ServerViewModel
+    serverViewModel: ServerViewModel,
+    vkAuthViewModel: com.freeturn.app.viewmodel.proxy.VkAuthViewModel
 ) {
     navigation<SettingsGraph>(startDestination = Settings) {
         composable<Settings> {
@@ -31,7 +32,8 @@ internal fun NavGraphBuilder.settingsGraph(
                 onOpenServers = { navController.navigate(ServersList) },
                 onOpenApp = { navController.navigate(AppSettings) },
                 onOpenAbout = { navController.navigate(About) },
-                onOpenBypass = { navController.navigate(SiteBypass()) }
+                onOpenBypass = { navController.navigate(SiteBypass()) },
+                vkAuthViewModel = vkAuthViewModel
             )
         }
 

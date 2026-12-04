@@ -7,6 +7,7 @@ data class ClientConfig(
     val threads: Int = DEFAULT_THREADS,
     val streamsPerCred: Int = DEFAULT_STREAMS_PER_CRED,
     val useUdp: Boolean = false,
+    /** Legacy: вход в VK заменил ручную капчу FTcore. Поле хранится только для совместимости ссылок/бэкапов. */
     val manualCaptcha: Boolean = false,
     val localPort: String = DEFAULT_LOCAL_PORT,
     val isRawMode: Boolean = false,
