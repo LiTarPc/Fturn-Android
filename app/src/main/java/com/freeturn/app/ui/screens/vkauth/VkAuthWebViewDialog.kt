@@ -526,6 +526,7 @@ private fun VkLoginWebView(
 }
 
 @Suppress("DEPRECATION")
+@SuppressLint("RestrictedApi") // WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST - public androidx.webkit API, доступ guarded isFeatureSupported
 private fun applyChromeClientIdentity(settings: WebSettings) {
     val existingMetadata = if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
         runCatching { WebSettingsCompat.getUserAgentMetadata(settings) }.getOrNull()
