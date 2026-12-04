@@ -151,6 +151,8 @@ class LocalProxyManager(
         ProxyServiceState.clearLogs()
         // A fresh explicit attempt also clears a previous integration failure in custom/non-VK modes.
         ProxyServiceState.setCaptchaUi(com.freeturn.app.domain.captcha.CaptchaUiState())
+        // Старое окно входа в VK (ANON_DISABLED/REAUTH) от предыдущей попытки не переносим.
+        ProxyServiceState.setVkAuthUi(com.freeturn.app.domain.vk.VkAuthUiState())
         ProxyServiceState.setStartupResult(null)
         ProxyServiceState.setConnectionStats(ConnectionStats.IDLE)
         ProxyServiceState.clearConnectedSince()

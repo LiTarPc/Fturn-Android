@@ -36,6 +36,14 @@ type Config struct {
 	FingerprintSeed string
 	StatePaths      []string
 	Log             logx.Logger
+
+	// AuthMode: "anonymous" (по умолчанию) | "account".
+	// В account-режиме AuthFile - путь к JSON {"access_token": "..."}
+	// (перечитывается на каждом входе в звонок); AccountToken - fallback
+	// без файла (env FREETURN_VK_TOKEN).
+	AuthMode     string
+	AuthFile     string
+	AccountToken string
 }
 
 type Client struct {
@@ -72,7 +80,18 @@ type Client struct {
 	captchaAttempt     int
 	tokenChain         tokenChainFn
 	minFetchIntervalFn func() time.Duration
+
+	// Аккаунт-режим VK: non-nil, когда -vk-auth=account. Тогда анонимная
+	// цепочка не используется вообще, креды берутся из API-входа.
+	account *vkAccountMode
 }
+
+const (
+	// AuthModeAnonymous - анонимная цепочка (по умолчанию).
+	AuthModeAnonymous = "anonymous"
+	// AuthModeAccount - вход через аккаунт VK (access_token).
+	AuthModeAccount = "account"
+)
 
 type tokenChainFn func(ctx context.Context, link string, streamID int, creds VKCredentials, jar tlsclient.CookieJar) (string, string, []string, error)
 
@@ -114,6 +133,14 @@ func New(cfg Config) *Client {
 	c.persona = browserprofile.For(c.platform, c.identity)
 	if c.identity.Gen > 0 {
 		c.log.Debugf("[Messenger Auth] Persona gen=%d restored | User-Agent: %s", c.identity.Gen, c.persona.UserAgent)
+	}
+	if cfg.AuthMode == AuthModeAccount {
+		c.account = newVKAccountMode(cfg.AuthFile, cfg.AccountToken, seed, c.dialer)
+		src := "env FREETURN_VK_TOKEN"
+		if cfg.AuthFile != "" {
+			src = cfg.AuthFile
+		}
+		c.log.Infof("[VK Auth] mode=account (token source: %s)", src)
 	}
 	c.cooldown = newCooldownStore(cfg.StatePaths)
 	c.restorePause(c.cooldown.load())
@@ -280,6 +307,11 @@ func (c *Client) fetchSerialized(ctx context.Context, link string, streamID int)
 }
 
 func (c *Client) fetch(ctx context.Context, link string, streamID int) (string, string, []string, error) {
+	if c.account != nil {
+		// Аккаунт-режим: без персон, капчи и анонимных client_id — API-вход
+		// с общим join-кешом на ссылку.
+		return c.fetchAccount(ctx, link, streamID)
+	}
 	if err := c.authPauseError(); err != nil {
 		return "", "", nil, err
 	}
@@ -311,6 +343,13 @@ func (c *Client) fetch(ctx context.Context, link string, streamID int) (string, 
 			return "", "", nil, err
 		}
 		c.log.Warnf("[STREAM %d] [Messenger Auth] Failed with client_id=%s: %v", streamID, creds.ClientID, err)
+		if errors.Is(err, ErrVkAnonDisabled) {
+			// VK закрыл анонимный вход глобально (960/9005): тупик не зависит
+			// от client_id, остальные креды не тратить. Раз на процесс —
+			// приложению открыть вход через аккаунт VK, а не ретраить.
+			c.AnnounceVkAnonDisabled()
+			return "", "", nil, err
+		}
 		if errors.Is(err, captcha.ErrRateLimited) || errors.Is(err, captcha.ErrUnavailable) {
 			// solveCaptcha records its own refusal; never count it twice.
 			if errors.Is(err, ErrCaptchaWaitRequired) {

@@ -45,6 +45,9 @@ object ProxyServiceState {
     private val _captchaUi = MutableStateFlow(com.freeturn.app.domain.captcha.CaptchaUiState())
     val captchaUi: StateFlow<com.freeturn.app.domain.captcha.CaptchaUiState> = _captchaUi.asStateFlow()
 
+    private val _vkAuthUi = MutableStateFlow(com.freeturn.app.domain.vk.VkAuthUiState())
+    val vkAuthUi: StateFlow<com.freeturn.app.domain.vk.VkAuthUiState> = _vkAuthUi.asStateFlow()
+
     private val _connectionStats = MutableStateFlow(ConnectionStats.IDLE)
     val connectionStats: StateFlow<ConnectionStats> = _connectionStats.asStateFlow()
 
@@ -122,6 +125,21 @@ object ProxyServiceState {
     }
 
     fun setCaptchaUi(value: com.freeturn.app.domain.captcha.CaptchaUiState) { _captchaUi.value = value }
+
+    fun setVkAuthUi(value: com.freeturn.app.domain.vk.VkAuthUiState) { _vkAuthUi.value = value }
+
+    /**
+     * Когда пользователь закрыл окно входа в VK («Позже») — по времени
+     * SystemClock.elapsedRealtime(). Служба не дёргает его снова сразу:
+     * VK_AUTH_REQUIRED ядро шлёт с интервалом >= 60 с.
+     */
+    @Volatile
+    var vkAuthDismissedAtElapsed: Long = 0L
+        private set
+
+    fun markVkAuthUiDismissed(nowElapsed: Long) {
+        vkAuthDismissedAtElapsed = nowElapsed
+    }
 
     fun setConnectionStats(stats: ConnectionStats) {
         _connectionStats.value = stats

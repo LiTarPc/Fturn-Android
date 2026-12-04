@@ -146,6 +146,12 @@ func New(cfg *config.Client, deps Deps) (*Session, error) {
 		deps.Logger = logx.Nop()
 	}
 
+	// VK в режиме аккаунта лимитирует до 10 TURN-релей на ссылку: больше
+	// потоков на линк просто не будет принято, поэтому кламим заранее.
+	if cfg.VK.AuthMode == config.VkAuthModeAccount && cfg.TURN.N > 10 {
+		deps.Logger.Warnf("VK account: -n %d превышает 10 релей на ссылку - беру 10", cfg.TURN.N)
+		cfg.TURN.N = 10
+	}
 	total := cfg.TURN.N * max(len(cfg.VK.Links), 1)
 
 	s := &Session{

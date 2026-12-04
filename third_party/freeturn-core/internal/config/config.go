@@ -66,6 +66,11 @@ type VKOpts struct {
 	ManualCaptcha   bool
 	AdvancedCaptcha bool
 	Platform        Platform
+	// AuthMode: VkAuthModeAnonymous (по умолчанию) | VkAuthModeAccount.
+	// Account-режим работает только при наличии токена: файл AuthFile
+	// (JSON {"access_token": "..."}) или env FREETURN_VK_TOKEN.
+	AuthMode string
+	AuthFile string
 }
 
 type ProviderOpts struct {
@@ -74,6 +79,12 @@ type ProviderOpts struct {
 
 const (
 	ProviderVK = "vk"
+)
+
+// Режимы авторизации мессенджера.
+const (
+	VkAuthModeAnonymous = "anonymous"
+	VkAuthModeAccount   = "account"
 )
 
 type DNSOpts struct {
