@@ -3,6 +3,7 @@ package session
 import (
 	"fmt"
 	"net"
+	"os"
 	"sync/atomic"
 
 	"github.com/LiTarPc/fturn-core/internal/config"
@@ -47,6 +48,9 @@ func buildProvider(
 				StatePaths:      vk.DefaultStatePaths(),
 				Log:             logger,
 				Debug:           cfg.Log.Debug,
+				AuthMode:        cfg.VK.AuthMode,
+				AuthFile:        cfg.VK.AuthFile,
+				AccountToken:    vkAccountTokenEnv(),
 			}, solver)
 		}
 		if len(cfg.VK.Links) == 1 {
@@ -71,4 +75,10 @@ type providerExtra struct {
 	capture vk.PowCaptureFunc
 	auth    vk.AuthControl
 	browser vk.ManualSolverFunc
+}
+
+// vkAccountTokenEnv - fallback-токен аккаунта без файла (-vk-auth-file):
+// приложение может передать его окружением вместо записи в jniLibs-путь.
+func vkAccountTokenEnv() string {
+	return os.Getenv("FREETURN_VK_TOKEN")
 }

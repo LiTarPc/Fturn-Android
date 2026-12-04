@@ -1,6 +1,7 @@
 package com.freeturn.app.di
 
 import com.freeturn.app.data.AppPreferences
+import com.freeturn.app.data.vk.VkAuthManager
 import com.freeturn.app.domain.backup.BackupManager
 import com.freeturn.app.domain.update.AppUpdater
 import com.freeturn.app.domain.share.LinkImportBus
@@ -24,6 +25,8 @@ import org.koin.dsl.module
 
 val appModule = module {
     single { AppPreferences(androidContext()) }
+    // OAuth-вход в VK и токен для ядра (аккаунт-режим: VK закрыл анонимные звонки).
+    single { VkAuthManager(androidContext(), get()) }
     single<ProxyServiceLauncher> { AndroidProxyServiceLauncher(androidContext()) }
     single { LocalProxyManager(get()) }
     // factory: каждому потребителю свой SSHManager - lastSeenFingerprint (TOFU) не должен

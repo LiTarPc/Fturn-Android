@@ -333,6 +333,17 @@
     <string name="captcha_browser_hint">Капча открыта во внешнем браузере. После прохождения вернитесь в приложение.</string>
     <string name="captcha_open_browser">Открыть в браузере</string>
 
+    <!-- VkAuthDialog -->
+    <string name="vk_anon_disabled_title">VK отключил анонимный вход</string>
+    <string name="vk_anon_disabled_text">Теперь VK пускает в звонки только с аккаунтом. Войдите в VK, и мы подключимся снова.\n\nЛучше отдельный аккаунт, не основной: за ограничения VK, например заморозку, мы не отвечаем.</string>
+    <string name="vk_anon_disabled_login">Войти в VK</string>
+    <string name="vk_anon_disabled_later">Позже</string>
+    <string name="vk_reauth_title">Нужен повторный вход в VK</string>
+    <string name="vk_reauth_text">Доступ к VK перестал действовать. Войдите в VK заново, чтобы продолжить.</string>
+    <string name="vk_reauth_login">Войти в VK</string>
+    <string name="vk_auth_title">Вход в VK</string>
+    <string name="vk_auth_subtitle">Войдите в аккаунт VK для подключения</string>
+
     <!-- Telegram -->
     <string name="tg_channel">Telegram-канал</string>
     <string name="tg_subscribe_title">Следите за обновлениями</string>

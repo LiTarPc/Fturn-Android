@@ -2,6 +2,8 @@ package config
 
 import (
 	"io"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -62,5 +64,52 @@ func TestClientArgsOmitsDefaults(t *testing.T) {
 func TestClientArgsNil(t *testing.T) {
 	if got := ClientArgs(nil); got != nil {
 		t.Errorf("ClientArgs(nil) = %v", got)
+	}
+}
+
+func TestClientArgsVkAccountRoundTrip(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "vk-token.json")
+	if err := os.WriteFile(file, []byte(`{"access_token":"test-token"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	args := append(validClientArgs(), "-vk-auth", "account", "-vk-auth-file", file)
+	want, err := ParseClient(args, io.Discard)
+	if err != nil {
+		t.Fatalf("ParseClient(%v) error = %v", args, err)
+	}
+	if want.VK.AuthMode != VkAuthModeAccount || want.VK.AuthFile != file {
+		t.Fatalf("VK auth = (%q, %q)", want.VK.AuthMode, want.VK.AuthFile)
+	}
+
+	rebuilt := ClientArgs(want)
+	got, err := ParseClient(rebuilt, io.Discard)
+	if err != nil {
+		t.Fatalf("ParseClient(%v) error = %v", rebuilt, err)
+	}
+	if !reflect.DeepEqual(*got, *want) {
+		t.Errorf("round-trip changed config\nargs %v\n got %+v\nwant %+v", rebuilt, *got, *want)
+	}
+}
+
+func TestVkAuthValidate(t *testing.T) {
+	t.Setenv("FREETURN_VK_TOKEN", "")
+
+	if _, err := ParseClient(append(validClientArgs(), "-vk-auth", "account"), io.Discard); err == nil {
+		t.Error("ParseClient(-vk-auth=account без токена) должен падать")
+	}
+	if _, err := ParseClient(append(validClientArgs(), "-vk-auth", "bogus"), io.Discard); err == nil {
+		t.Error("ParseClient(-vk-auth=bogus) должен падать")
+	}
+	c, err := ParseClient(validClientArgs(), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.VK.AuthMode != VkAuthModeAnonymous {
+		t.Errorf("default VK.AuthMode = %q, want anonymous", c.VK.AuthMode)
+	}
+	// Env-токен тоже проходит валидацию.
+	t.Setenv("FREETURN_VK_TOKEN", "env-token")
+	if _, err := ParseClient(append(validClientArgs(), "-vk-auth", "account"), io.Discard); err != nil {
+		t.Errorf("ParseClient(-vk-auth=account, FREETURN_VK_TOKEN) = %v", err)
 	}
 }

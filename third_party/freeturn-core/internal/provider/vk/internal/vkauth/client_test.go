@@ -341,15 +341,16 @@ func TestFetchBoundsOutdatedCallTokenRetryAndResetsCaptcha(t *testing.T) {
 	}
 }
 
-func TestMissingTurnServerErrorClassifiesExpiredToken(t *testing.T) {
-	err := missingTurnServerError(map[string]any{
+func TestMissingTurnServerClassifiesExpiredToken(t *testing.T) {
+	_, _, _, err := parseTurnServer(map[string]any{
 		"error_code": float64(100),
 		"error_msg":  "PARAM : error.webrtc.auth.anonym_token.outdated",
 	})
 	if !errors.Is(err, ErrAnonymTokenOutdated) {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if errors.Is(missingTurnServerError(map[string]any{"error_msg": "unrelated"}), ErrAnonymTokenOutdated) {
+	_, _, _, err = parseTurnServer(map[string]any{"error_msg": "unrelated"})
+	if errors.Is(err, ErrAnonymTokenOutdated) {
 		t.Fatal("unrelated error classified as expired token")
 	}
 }

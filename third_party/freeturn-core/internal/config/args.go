@@ -63,6 +63,12 @@ func ClientArgs(c *Client) []string {
 	if c.VK.Platform != def.VK.Platform {
 		add("-platform", string(c.VK.Platform))
 	}
+	if c.VK.AuthMode != def.VK.AuthMode {
+		add("-vk-auth", c.VK.AuthMode)
+	}
+	if c.VK.AuthFile != "" {
+		add("-vk-auth-file", c.VK.AuthFile)
+	}
 	if c.DNS.Mode != def.DNS.Mode {
 		add("-dns-mode", c.DNS.Mode)
 	}

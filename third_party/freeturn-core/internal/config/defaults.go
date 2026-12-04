@@ -44,6 +44,7 @@ func defaultRaw() raw {
 		ObfProfile:     string(DefaultObfProfile),
 		Platform:       string(DefaultPlatform),
 		AutoCaptcha:    true,
+		VkAuthMode:     VkAuthModeAnonymous,
 		DNSMode:        DefaultDNSMode,
 		Routes:         false,
 		TunnelMode:     string(tunnel.ModeNone),

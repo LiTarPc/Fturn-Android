@@ -14,6 +14,8 @@ CoreArgs {
         srv: ServerOpts,
         carrierDns: String? = null,
         ownClientId: String? = null,
+        vkAuthMode: String? = null,
+        vkAuthTokenFile: String? = null,
     ): List<String> = buildList {
         add("-peer"); add(cfg.serverAddress)
         add("-provider"); add(cfg.provider)
@@ -31,6 +33,13 @@ CoreArgs {
         }
         if (cfg.manualCaptcha) add("-manual-captcha")
         if (cfg.provider == Provider.VK) { add("-platform"); add("mobile") }
+        // Аккаунт-режим VK: анонимный вход VK закрыл 02.12.2026. Токен ядро берёт
+        // из файла (JSON {"access_token": "..."}), перечитывая его при каждом join —
+        // обновление токена не требует рестарта процесса.
+        if (cfg.provider == Provider.VK && vkAuthMode == "account") {
+            add("-vk-auth"); add("account")
+            vkAuthTokenFile?.takeIf { it.isNotBlank() }?.let { add("-vk-auth-file"); add(it) }
+        }
         if (cfg.debugMode) add("-debug")
         val manualDns = DnsList.normalize(cfg.customDns)
         when {

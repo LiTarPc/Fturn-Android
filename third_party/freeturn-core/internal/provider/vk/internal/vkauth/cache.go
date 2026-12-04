@@ -89,6 +89,9 @@ func IsAuthError(err error) bool {
 		}
 	}
 	// Ошибки не от TURN-сервера (получение кредов у провайдера) типа не несут.
+	if errors.Is(err, ErrVkAuthRequired) {
+		return true
+	}
 	s := err.Error()
 	return strings.Contains(s, "401") ||
 		strings.Contains(s, "Unauthorized") ||
