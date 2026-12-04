@@ -14,6 +14,7 @@ import com.freeturn.app.domain.share.ShareRepository
 import com.freeturn.app.domain.ssh.SshRepository
 import com.freeturn.app.viewmodel.share.ImportViewModel
 import com.freeturn.app.viewmodel.proxy.ProxyViewModel
+import com.freeturn.app.viewmodel.proxy.VkAuthViewModel
 import com.freeturn.app.viewmodel.server.ServerSetupViewModel
 import com.freeturn.app.viewmodel.server.ServerViewModel
 import com.freeturn.app.viewmodel.settings.SettingsViewModel
@@ -42,7 +43,7 @@ val appModule = module {
     single { LinkImportBus() }
 
     viewModelOf(::ProxyViewModel)
-    viewModelOf(::com.freeturn.app.viewmodel.proxy.VkAuthViewModel)
+    viewModelOf(::VkAuthViewModel)
     viewModelOf(::ServerViewModel)
     viewModelOf(::SettingsViewModel)
     viewModelOf(::ShareViewModel)
