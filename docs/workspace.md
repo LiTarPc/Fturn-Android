@@ -61,3 +61,29 @@ Share-ссылка `freeturn://` с `provider=workspace` импортирует�
 (`LiTarPc/fturn-core` `2c4e640`) + Android-надстройки (`internal/captchaipc`,
 `cmd/client/workspace_captcha.go`, `[TRAFFIC]`-фид). Манифест `SOURCE.json`
 и `freeturn-core.properties` (Go 1.27.4) обновлены.
+
+## Проверено вживую
+
+- Гостевая ссылка WorkSpace отработала ядром 5.1.1 без капчи: получены
+  TURN-реквизиты, выделен relay, сервер подтвердил Client ID.
+- Сквозной тест: клиент 5.1.1 (Windows) → сервер 5.1.1 → TCP-форвард на
+  loopback-страницу; HTTP-ответ прошёл через TURN, фид `[TRAFFIC] tx/rx`
+  печатается (его читает `CoreLogParser`).
+- Сервер 5.1.1 обратно совместим со старыми клиентами: ACK отправляется
+  только когда клиент объявляет версию протокола с подтверждением
+  (`internal/clientsdb/db.go`, `AcceptClientID`). После обновления
+  продакшен-сервера действующие клиенты переподключились без ошибок.
+
+## Тестовый стенд
+
+На `ft-main` рядом с продакшеном поднят тестовый инстанс
+`freeturn-test-511.service` (TCP `56670`, без allowlist, форвард на
+loopback-страницу `127.0.0.1:51899`). Продакшен `free-turn-proxy.service`
+(UDP `56660` → WireGuard) обновлён до 5.1.1, allowlist и obf-ключ сохранены;
+бэкап прежнего бинарника — в `/root/freeturn-backup-4.2.1-*`.
+
+Проверка на телефоне: debug APK ставится рядом с релизным (`applicationId`
+`com.litar.freeturn.routerip`, отдельные данные). Рабочий профиль переносится
+share-ссылкой `freeturn://` из релизного приложения (в ссылку входят WG-conf
+и Client ID), затем в диалоге ссылки выбирается источник «VK WorkSpace» и
+вставляется гостевая ссылка звонка.
