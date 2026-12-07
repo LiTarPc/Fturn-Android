@@ -58,10 +58,12 @@ class WorkspaceRelayTest {
         val cfg = ClientConfig(vkLink = workspaceLink, otherRelayLink = vkLink, relaySource = RelaySource.WORKSPACE)
         val partial = cfg.withCallLink("https://calls.myteam.mail")
         assertTrue(partial.usesWorkspace)
-        assertEquals(workspaceLink, partial.otherRelayLink)
+        assertEquals("https://calls.myteam.mail", partial.vkLink)
+        // Вторая ссылка не должна подменяться при неполном вводе.
+        assertEquals(vkLink, partial.otherRelayLink)
         val garbage = cfg.withCallLink("https://example.org/whatever")
         assertTrue(garbage.usesWorkspace)
-        assertEquals(workspaceLink, garbage.otherRelayLink)
+        assertEquals(vkLink, garbage.otherRelayLink)
     }
 
     @Test
