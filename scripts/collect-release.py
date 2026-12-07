@@ -63,7 +63,8 @@ if tag_apk_name != real_apk_name:
 shutil.copy2("third_party/raw-core-NOTICES.txt", out / "RAW-CORE-THIRD-PARTY-NOTICES.txt")
 shutil.copy2("third_party/freeturn-core/LICENSE", out / "FREETURN-CORE-LICENSE.txt")
 
-shutil.copy2("third_party/freeturn-core/third_party/licenses/free-turn-proxy-HBL.txt", out / "BROWSER-POW-UPSTREAM-LICENSE.txt")
+# The 5.1.1 snapshot is licensed under the Happy Bunny License as a whole.
+shutil.copy2("third_party/freeturn-core/LICENSE", out / "BROWSER-POW-UPSTREAM-LICENSE.txt")
 
 # Router users need the matching helper and instructions alongside the APK.
 import tarfile

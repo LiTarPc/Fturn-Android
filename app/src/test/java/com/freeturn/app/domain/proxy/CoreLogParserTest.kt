@@ -161,6 +161,12 @@ class CoreLogParserTest {
             .any { it is CoreLogEvent.FatalStartup })
     }
 
+    @Test
+    fun `outdated server without client id ack is fatal`() {
+        assertTrue(CoreLogParser.parse("clientsdb: server did not acknowledge client ID (server outdated?)")
+            .any { it is CoreLogEvent.FatalStartup })
+    }
+
     @Test fun `actual sticky DNS failover is detected in both core log formats`() {
         for (prefix in listOf("", "2026/10/22 12:00:00 [WARN] ")) {
             assertEquals(listOf<CoreLogEvent>(CoreLogEvent.DnsFallbackToDoh),

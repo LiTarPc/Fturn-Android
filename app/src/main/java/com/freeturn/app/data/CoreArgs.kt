@@ -16,9 +16,12 @@ CoreArgs {
         ownClientId: String? = null,
         vkCookiesFile: String? = null,
     ): List<String> = buildList {
+        val effectiveProvider = if (cfg.usesWorkspace) Provider.WORKSPACE else cfg.provider
         add("-peer"); add(cfg.serverAddress)
-        add("-provider"); add(cfg.provider)
-        if (cfg.provider == Provider.VK) { add("-link"); add(cfg.vkLink) }
+        add("-provider"); add(effectiveProvider)
+        if (effectiveProvider == Provider.VK || effectiveProvider == Provider.WORKSPACE) {
+            add("-links"); add(cfg.vkLink)
+        }
         add("-listen"); add(cfg.localPort)
         if (cfg.threads > 0) { add("-n"); add(cfg.threads.toString()) }
         if (cfg.streamsPerCred > 0 && cfg.streamsPerCred != ClientConfig.DEFAULT_STREAMS_PER_CRED) {
@@ -31,10 +34,11 @@ CoreArgs {
             add("-obf-key"); add(srv.obfKey)
         }
         // Вход в учётную запись VK заменил captcha: ядро получает веб-сессию файлом.
-        if (cfg.provider == Provider.VK && vkCookiesFile != null) {
+        // WorkSpace использует гостевой вход, сессия VK ему не нужна.
+        if (effectiveProvider == Provider.VK && vkCookiesFile != null) {
             add("-vk-cookies-file"); add(vkCookiesFile)
         }
-        if (cfg.provider == Provider.VK) { add("-platform"); add("mobile") }
+        if (effectiveProvider == Provider.VK) { add("-platform"); add("mobile") }
         if (cfg.debugMode) add("-debug")
         val manualDns = DnsList.normalize(cfg.customDns)
         when {

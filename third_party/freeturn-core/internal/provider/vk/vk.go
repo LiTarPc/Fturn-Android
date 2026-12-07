@@ -8,11 +8,11 @@ import (
 	"net"
 	"time"
 
-	"github.com/LiTarPc/fturn-core/internal/logx"
-	"github.com/LiTarPc/fturn-core/internal/provider"
-	"github.com/LiTarPc/fturn-core/internal/provider/vk/internal/browserprofile"
-	"github.com/LiTarPc/fturn-core/internal/provider/vk/internal/vkauth"
-	"github.com/LiTarPc/fturn-core/internal/statedir"
+	"github.com/samosvalishe/free-turn-proxy/internal/logx"
+	"github.com/samosvalishe/free-turn-proxy/internal/provider"
+	"github.com/samosvalishe/free-turn-proxy/internal/provider/vk/internal/browserprofile"
+	"github.com/samosvalishe/free-turn-proxy/internal/provider/vk/internal/vkauth"
+	"github.com/samosvalishe/free-turn-proxy/internal/statedir"
 )
 
 type SessionData = vkauth.SessionData

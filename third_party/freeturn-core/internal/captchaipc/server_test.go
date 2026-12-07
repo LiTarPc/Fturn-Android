@@ -32,12 +32,12 @@ func ipcServer(t *testing.T) (*Server, *eventBuffer) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	t.Cleanup(func() { cancel(); _ = s.Close() })
+	t.Cleanup(func() { cancel(); s.Close() })
 	return s, out
 }
 func ipcRequest(t *testing.T, s *Server, method, path, body, token, generation, host, origin string) (int, []byte) {
 	t.Helper()
-	r, e := http.NewRequestWithContext(context.Background(), method, "http://"+s.listener.Addr().String()+path, strings.NewReader(body))
+	r, e := http.NewRequest(method, "http://"+s.listener.Addr().String()+path, strings.NewReader(body))
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -57,7 +57,7 @@ func ipcRequest(t *testing.T, s *Server, method, path, body, token, generation, 
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer func() { _ = response.Body.Close() }()
+	defer response.Body.Close()
 	b, e := io.ReadAll(response.Body)
 	if e != nil {
 		t.Fatal(e)
@@ -139,9 +139,7 @@ func TestIPCBrowserToManualRetainsTask(t *testing.T) {
 	}
 	code, b := ipcRequest(t, s, "GET", path, "", testBearer, s.cfg.Generation, "", "")
 	var state Challenge
-	if err := json.Unmarshal(b, &state); err != nil {
-		t.Fatal(err)
-	}
+	json.Unmarshal(b, &state)
 	if code != 200 || state.RequestID != id || state.Mode != "manual" {
 		t.Fatalf("fallback replaced task: %s", b)
 	}
@@ -222,7 +220,7 @@ func TestIPCExplicitResumeAndCancelledWait(t *testing.T) {
 func TestIPCURLAndConfigValidation(t *testing.T) {
 	for _, cfg := range []Config{{Token: "short", Generation: "good_generation"}, {Token: testBearer, Generation: "bad\nvalue"}} {
 		if s, e := New(context.Background(), cfg); e == nil {
-			_ = s.Close()
+			s.Close()
 			t.Fatal("invalid credentials accepted")
 		}
 	}
@@ -254,7 +252,7 @@ func TestIPCDelayedHostStatusCannotChangeSuccessor(t *testing.T) {
 	s.cfg.BrowserTimeout = time.Hour
 	old, _ := beginIPC(t, s, "browser")
 	body := &blockedStatusBody{reader: strings.NewReader(`{"generation":"test_generation_1","status":"unavailable","reason":"renderer_gone"}`), started: make(chan struct{}), release: make(chan struct{})}
-	r := httptest.NewRequestWithContext(context.Background(), "POST", "http://"+s.listener.Addr().String()+"/v1/captcha/"+old+"/host", body)
+	r := httptest.NewRequest("POST", "http://"+s.listener.Addr().String()+"/v1/captcha/"+old+"/host", body)
 	r.Header.Set("Authorization", "Bearer "+testBearer)
 	r.Header.Set("X-Fturn-Generation", s.cfg.Generation)
 	response := httptest.NewRecorder()
@@ -291,7 +289,7 @@ func TestIPCShutdownCancelsQueuedSolverAndRejectsNewTask(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() { done <- s.Acquire(ctx) }()
-	_ = s.Close()
+	s.Close()
 	select {
 	case err := <-done:
 		if !errors.Is(err, context.Canceled) {

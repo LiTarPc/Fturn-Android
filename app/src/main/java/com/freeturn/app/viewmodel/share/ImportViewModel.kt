@@ -127,7 +127,8 @@ class ImportViewModel(
             client = ClientConfig(
                 serverAddress = link.peer,
                 vkLink = st.vkLink.trim(),
-                provider = link.provider,
+                provider = if (link.provider == com.freeturn.app.data.config.Provider.WORKSPACE)
+                    com.freeturn.app.data.config.Provider.VK else link.provider,
                 tcpForward = link.mode == "tcp" || link.sbUri.isNotBlank(),
                 bond = link.bond,
                 useUdp = link.transport == "udp",
@@ -144,7 +145,8 @@ class ImportViewModel(
                 localPort = link.listen.ifBlank { ClientConfig.DEFAULT_LOCAL_PORT },
                 wireGuardConfig = wgConf,
                 clientId = link.clientId.trim()
-            ),
+            ).selectWorkspace(link.provider == com.freeturn.app.data.config.Provider.WORKSPACE)
+                .withCallLink(st.vkLink),
             opts = ServerOpts(
                 obfProfile = link.obfProfile.ifBlank { ObfProfile.NONE },
                 obfKey = link.obfKey

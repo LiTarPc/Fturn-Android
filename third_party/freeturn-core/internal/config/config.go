@@ -4,8 +4,7 @@ package config
 import (
 	"time"
 
-	"github.com/LiTarPc/fturn-core/internal/transport/kcpmux"
-	"github.com/LiTarPc/fturn-core/internal/tunnel"
+	"github.com/samosvalishe/free-turn-proxy/internal/tunnel"
 )
 
 type TURNOpts struct {
@@ -43,14 +42,11 @@ const (
 )
 
 type ProxyOpts struct {
+	Bond    bool
 	Mode    ProxyMode
 	Listen  string
 	Connect string
 	Peer    string
-}
-
-type SmuxOpts struct {
-	Profile kcpmux.SmuxProfile
 }
 
 type Platform string
@@ -63,14 +59,8 @@ const (
 type VKOpts struct {
 	Links          []string
 	StreamsPerCred int
-	// CookiesFile - путь к файлу с куками VK или vk_session.json; иначе сохранённая
-	// сессия в statedir или VK_COOKIES.
-	CookiesFile string
-	// ManualCaptcha/AdvancedCaptcha устарели: VK требует вход в учётную запись,
-	// captcha-путь удалён. Поля принимаются для совместимости конфигов и игнорируются.
-	ManualCaptcha   bool
-	AdvancedCaptcha bool
-	Platform        Platform
+	CookiesFile    string
+	Platform       Platform
 }
 
 type ProviderOpts struct {
@@ -78,7 +68,9 @@ type ProviderOpts struct {
 }
 
 const (
-	ProviderVK = "vk"
+	ProviderVK        = "vk"
+	ProviderWorkspace = "workspace"
+	ProviderDirect    = "direct"
 )
 
 type DNSOpts struct {
@@ -119,6 +111,5 @@ type Server struct {
 	Proxy       ProxyOpts
 	Log         LogOpts
 	KCP         KCPOpts
-	Smux        SmuxOpts
 	ClientsFile string
 }

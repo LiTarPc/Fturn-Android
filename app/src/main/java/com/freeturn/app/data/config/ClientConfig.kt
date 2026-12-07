@@ -1,5 +1,22 @@
 package com.freeturn.app.data.config
 
+import java.net.URI
+
+/** Гостевая ссылка звонка VK WorkSpace (VK Teams): вход без аккаунта VK. */
+internal fun isWorkspaceCallLink(link: String): Boolean = runCatching {
+    val uri = URI(link.trim())
+    uri.scheme == "https" && uri.host.equals("calls.myteam.mail.ru", ignoreCase = true)
+}.getOrDefault(false)
+
+/** Обычная ссылка звонка VK: нужна, чтобы отличать её от WorkSpace при вставке. */
+internal fun isVkCallLink(link: String): Boolean = runCatching {
+    val uri = URI(link.trim())
+    val host = uri.host ?: return@runCatching false
+    uri.scheme == "https" &&
+        listOf("vk.com", "vk.ru", "vk.me").any { host.equals(it, true) || host.endsWith(".$it", true) } &&
+        uri.path.orEmpty().contains("join")
+}.getOrDefault(false)
+
 data class ClientConfig(
     val serverAddress: String = "",
     val vkLink: String = "",
@@ -38,8 +55,40 @@ data class ClientConfig(
     val splitTunnelApps: String = "",
     val splitTunnelUseDefaults: Boolean = true,
     val logsEnabled: Boolean = true,
-    val clientId: String = ""
+    val clientId: String = "",
+    // Пустое в старых профилях: источник определяется по сохранённой ссылке.
+    val relaySource: String = "",
+    // Вторая ссылка (VK или WorkSpace), чтобы переключение не теряло обе.
+    val otherRelayLink: String = ""
 ) {
+    val usesWorkspace: Boolean
+        get() = provider == Provider.VK && workspaceSelected
+
+    private val workspaceSelected: Boolean
+        get() = relaySource == RelaySource.WORKSPACE ||
+            (relaySource.isBlank() && isWorkspaceCallLink(vkLink))
+
+    /** Веб-сессия VK нужна только для обычных звонков VK, не для WorkSpace. */
+    val requiresVkAccount: Boolean
+        get() = provider == Provider.VK && !usesWorkspace
+
+    fun selectWorkspace(selected: Boolean): ClientConfig {
+        val source = if (selected) RelaySource.WORKSPACE else RelaySource.VK
+        return if (selected == workspaceSelected) copy(relaySource = source)
+        else copy(relaySource = source, vkLink = otherRelayLink, otherRelayLink = vkLink)
+    }
+
+    fun withCallLink(link: String): ClientConfig {
+        val trimmed = link.trim()
+        // Неполный ввод не должен переключать источник и терять вторую ссылку.
+        return when {
+            trimmed.isBlank() -> copy(vkLink = "")
+            isWorkspaceCallLink(trimmed) -> selectWorkspace(true).copy(vkLink = trimmed)
+            isVkCallLink(trimmed) -> selectWorkspace(false).copy(vkLink = trimmed)
+            else -> copy(vkLink = trimmed)
+        }
+    }
+
     val coreTcpForward: Boolean
         get() = when (tunnelTransport) {
             TunnelTransport.VLESS -> true

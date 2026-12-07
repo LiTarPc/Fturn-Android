@@ -6,49 +6,34 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"os"
-	"os/signal"
 	"strings"
-	"syscall"
 	"time"
 
-	"github.com/LiTarPc/fturn-core/internal/clientid"
-	"github.com/LiTarPc/fturn-core/internal/config"
-	"github.com/LiTarPc/fturn-core/internal/logx"
-	"github.com/LiTarPc/fturn-core/internal/provider/vk"
-	"github.com/LiTarPc/fturn-core/internal/proxy/udprelay"
-	"github.com/LiTarPc/fturn-core/internal/session"
-	"github.com/LiTarPc/fturn-core/internal/sub"
-	"github.com/LiTarPc/fturn-core/internal/wire/rtpopus"
+	"github.com/samosvalishe/free-turn-proxy/internal/captchasolver"
+	"github.com/samosvalishe/free-turn-proxy/internal/clientid"
+	"github.com/samosvalishe/free-turn-proxy/internal/config"
+	"github.com/samosvalishe/free-turn-proxy/internal/logx"
+	"github.com/samosvalishe/free-turn-proxy/internal/provider/vk"
+	"github.com/samosvalishe/free-turn-proxy/internal/proxy/tcprelay"
+	"github.com/samosvalishe/free-turn-proxy/internal/proxy/udprelay"
+	"github.com/samosvalishe/free-turn-proxy/internal/session"
+	"github.com/samosvalishe/free-turn-proxy/internal/shutdown"
+	"github.com/samosvalishe/free-turn-proxy/internal/sub"
+	"github.com/samosvalishe/free-turn-proxy/internal/tunnel"
+	"github.com/samosvalishe/free-turn-proxy/internal/wire/rtpopus"
 )
 
 // version is populated at build time via -ldflags "-X main.version=...".
 var version = "dev"
 
 func main() {
-	args := os.Args[1:]
-	for _, arg := range args {
-		if arg == "-version" || arg == "--version" {
-			v := version
-			if v != "dev" && !strings.HasPrefix(v, "v") {
-				v = "v" + v
-			}
-			fmt.Println(v)
-			return
-		}
+	if printVersion(os.Args[1:]) {
+		return
 	}
 
-	// Резолв подписки до парсинга даёт обязательный peer для валидации.
-	if subURL := config.PeekSubURL(args); subURL != "" {
-		s, ferr := sub.Fetch(context.Background(), subURL)
-		if ferr != nil {
-			log.Fatalf("failed to fetch subscription: %v", ferr)
-		}
-		if len(s.Nodes) == 0 || s.Nodes[0].URI == nil {
-			log.Fatalf("no nodes found in subscription")
-		}
-		args = append(args, s.Nodes[0].URI.String())
-	}
+	args := resolveSubArgs(os.Args[1:])
 
 	cfg, err := config.ParseClient(args, os.Stderr)
 	if err != nil {
@@ -68,7 +53,7 @@ func main() {
 	}
 
 	logger := logx.New(cfg.Log.Debug)
-	logger.Infof("Ftcore client version=%s", version)
+	logger.Infof("Free Turn Proxy client version=%s", version)
 
 	idPaths := clientid.DefaultPaths()
 	id, persisted, err := clientid.Resolve(cfg.ClientID, idPaths)
@@ -82,23 +67,10 @@ func main() {
 	cfg.ClientID = id
 	logger.Infof("Client ID: %s", cfg.ClientID)
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	signalChan := make(chan os.Signal, 1)
-	signal.Notify(signalChan, syscall.SIGTERM, syscall.SIGINT)
-	go func() {
-		<-signalChan
-		logger.Infof("Terminating...")
-		cancel()
-		select {
-		case <-signalChan:
-		case <-time.After(5 * time.Second):
-		}
-		logger.Errorf("Exit...")
-		cancel()
-		os.Exit(1)
-	}()
+	if cfg.Tunnel.Enabled() {
+		logger.Warnf("ссылка содержит конфиг %s: CLI встроенный туннель не поднимает, запустите WireGuard/AmneziaWG отдельно", cfg.Tunnel.Mode)
+		cfg.Tunnel.Mode = tunnel.ModeNone
+	}
 
 	var vkAccount *vk.Account
 	if cfg.Provider.Name == config.ProviderVK {
@@ -109,32 +81,89 @@ func main() {
 		}
 	}
 
-	deps := session.Deps{Logger: logger, VKAccount: vkAccount}
-	if os.Getenv("FREETURN_TRAFFIC_STATS") == "1" {
-		deps.Options.Traffic = true
+	ctx, stop := shutdown.Watch(context.Background(), logger)
+	defer stop()
+
+	// WorkSpace guest links may hit a captcha challenge. The Android host
+	// supplies the WebView through captcha IPC; plain CLI keeps no solver.
+	var workspaceCaptcha func(net.Dialer) captchasolver.Solver
+	if cfg.Provider.Name == config.ProviderWorkspace {
+		var closeHost func()
+		workspaceCaptcha, closeHost = workspaceCaptchaHost(ctx, cfg, logger)
+		defer closeHost()
 	}
-	sess, err := session.New(cfg, deps)
+
+	sess, err := session.New(cfg, session.Deps{
+		Logger:           logger,
+		VKAccount:        vkAccount,
+		WorkspaceCaptcha: workspaceCaptcha,
+		Options:          session.Options{Traffic: os.Getenv("FREETURN_TRAFFIC_STATS") == "1"},
+	})
 	if err != nil {
 		logger.Errorf("%v", err)
 		os.Exit(1)
 	}
 
-	if deps.Options.Traffic {
+	// Android proxy-only mode reads per-second totals from stdout.
+	if os.Getenv("FREETURN_TRAFFIC_STATS") == "1" {
 		statsCtx, cancelStats := context.WithCancel(ctx)
 		defer cancelStats()
 		go reportTrafficLoop(statsCtx, sess, logger)
 	}
 
 	if err := sess.Run(ctx); err != nil {
-		switch {
-		case errors.Is(err, vk.ErrSessionRequired), errors.Is(err, vk.ErrSessionExpired):
-			logger.Errorf("сессия VK истекла или отклонена - обновите куки через VK_COOKIES или -vk-cookies-file: %v", err)
-		case errors.Is(err, udprelay.ErrFatal):
-			logger.Errorf("fatal: %v", err)
-		default:
-			logger.Errorf("%v", err)
-		}
+		logRunError(logger, err)
 		os.Exit(1)
+	}
+}
+
+// reportTrafficLoop mirrors the legacy Android traffic feed: per-second totals
+// are printed only while traffic moves (plus one trailing line after it stops).
+func reportTrafficLoop(ctx context.Context, sess *session.Session, logger logx.Logger) {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+
+	var prevTx, prevRx uint64
+	var wasMoving bool
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			snap := sess.Snapshot()
+			moved := snap.TxTotal != prevTx || snap.RxTotal != prevRx
+			if moved || wasMoving {
+				prevTx, prevRx = snap.TxTotal, snap.RxTotal
+				wasMoving = moved
+				logger.Infof("[TRAFFIC] tx=%d rx=%d", snap.TxTotal, snap.RxTotal)
+			}
+		}
+	}
+}
+
+func printVersion(args []string) bool {
+	for _, arg := range args {
+		if arg != "-version" && arg != "--version" {
+			continue
+		}
+		v := version
+		if v != "dev" && !strings.HasPrefix(v, "v") {
+			v = "v" + v
+		}
+		fmt.Println(v)
+		return true
+	}
+	return false
+}
+
+func logRunError(logger logx.Logger, err error) {
+	switch {
+	case errors.Is(err, vk.ErrSessionExpired):
+		logger.Errorf("сессия VK истекла или отклонена - обновите куки через VK_COOKIES или -vk-cookies-file: %v", err)
+	case errors.Is(err, udprelay.ErrFatal) || errors.Is(err, tcprelay.ErrFatal):
+		logger.Errorf("fatal: %v", err)
+	default:
+		logger.Errorf("%v", err)
 	}
 }
 
@@ -187,24 +216,19 @@ func resolveVKSession(cookiesFile string, logger logx.Logger) (vk.SessionData, [
 	return s, paths, nil
 }
 
-func reportTrafficLoop(ctx context.Context, sess *session.Session, logger logx.Logger) {
-	ticker := time.NewTicker(time.Second)
-	defer ticker.Stop()
-
-	var prevTx, prevRx uint64
-	var wasMoving bool
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			snap := sess.Snapshot()
-			moved := snap.TxTotal != prevTx || snap.RxTotal != prevRx
-			if moved || wasMoving {
-				prevTx, prevRx = snap.TxTotal, snap.RxTotal
-				wasMoving = moved
-				logger.Infof("[TRAFFIC] tx=%d rx=%d", snap.TxTotal, snap.RxTotal)
-			}
-		}
+// resolveSubArgs подтягивает URI из подписки до парсинга флагов, чтобы валидация видела peer.
+func resolveSubArgs(args []string) []string {
+	subURL := config.PeekSubURL(args)
+	if subURL == "" {
+		return args
 	}
+	sub.SetLogger(logx.New(false))
+	s, err := sub.Fetch(context.Background(), subURL)
+	if err != nil {
+		log.Fatalf("failed to fetch subscription: %v", err)
+	}
+	if len(s.Nodes) == 0 || s.Nodes[0].URI == nil {
+		log.Fatalf("no nodes found in subscription")
+	}
+	return append(args, s.Nodes[0].URI.String())
 }

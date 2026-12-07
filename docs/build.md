@@ -6,7 +6,7 @@
 
 - JDK 17.
 - Python 3 и Git.
-- Go 1.26.11; сборочные скрипты отдельно выбирают закреплённые версии Go для компонентов.
+- Go 1.27.4; сборочные скрипты отдельно выбирают закреплённые версии Go для компонентов (более старые toolchain докачиваются через GOTOOLCHAIN).
 - Android SDK: платформа `android-37.0`, build-tools `36.0.0`, NDK `28.2.13676358`.
 - Для JavaScript-регрессий — Node.js с глобальными `Request`, `Response` и `Blob`.
 
@@ -18,7 +18,7 @@ Gradle 9.5.1 загружается wrapper-скриптом. Настройте
 
 | Компонент | Источник версии | Инструмент |
 |---|---|---|
-| FTcore 4.2.7 | `freeturn-core.properties` и `third_party/freeturn-core/SOURCE.json` | Go 1.26.11 |
+| FTcore 5.1.1 | `freeturn-core.properties` и `third_party/freeturn-core/SOURCE.json` | Go 1.27.4 |
 | RAW 1.1.0-captcha.2 | `raw-core.properties` и `third_party/raw-core/SOURCE.json` | Go 1.26.10 |
 | sing-box 1.14.4 | `scripts/build-libbox.*` и патчи в `scripts` | Go 1.26.10 |
 

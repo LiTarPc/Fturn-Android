@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LiTarPc/fturn-core/internal/provider"
 	fhttp "github.com/bogdanfinn/fhttp"
+	"github.com/samosvalishe/free-turn-proxy/internal/provider"
 )
 
 // stdHTTPDoer адаптирует net/http.Client под httpDoer для тестов с httptest.Server.

@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -70,9 +71,11 @@ internal fun ServersSheetContent(
     callLink: String = "",
     // Прокси запущен - правку ссылки на звонок блокируем (новая комната = реконнект).
     callLinkLocked: Boolean = false,
+    usesWorkspace: Boolean = false,
     onApplyServer: (String) -> Unit = {},
     onOpenServerSettings: (String) -> Unit = {},
-    onSaveCallLink: (String) -> Unit = {}
+    onSaveCallLink: (String) -> Unit = {},
+    onSetWorkspace: (Boolean) -> Unit = {}
 ) {
     val active = snapshot.active
     // Менять ссылку можно только у сохранённого активного сервера и пока прокси стоит.
@@ -128,7 +131,7 @@ internal fun ServersSheetContent(
             Spacer(Modifier.height(16.dp))
 
             ProviderChip(
-                current = active?.client?.provider ?: Provider.VK,
+                current = if (usesWorkspace) Provider.WORKSPACE else (active?.client?.provider ?: Provider.VK),
                 editable = callLinkEditable,
                 onClick = { showCallLinkDialog = true },
                 modifier = Modifier.align(Alignment.CenterHorizontally)
@@ -183,6 +186,8 @@ internal fun ServersSheetContent(
     if (showCallLinkDialog) {
         CallLinkDialog(
             initial = callLink,
+            usesWorkspace = usesWorkspace,
+            onSetWorkspace = onSetWorkspace,
             onSave = { showCallLinkDialog = false; onSaveCallLink(it) },
             onDismiss = { showCallLinkDialog = false }
         )
@@ -260,11 +265,14 @@ private fun RowScope.ProviderChipContent(current: String, showEdit: Boolean) {
 @Composable
 private fun CallLinkDialog(
     initial: String,
+    usesWorkspace: Boolean = false,
+    onSetWorkspace: (Boolean) -> Unit = {},
     onSave: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    var link by rememberSaveable { mutableStateOf(initial) }
+    // Переключение источника меняет сохранённую ссылку - поле догоняет новый initial.
+    var link by rememberSaveable(usesWorkspace) { mutableStateOf(initial) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -283,30 +291,48 @@ private fun CallLinkDialog(
                 )
             }
         },
-        title = { Text(stringResource(R.string.call_link_label)) },
+        title = {
+            Text(stringResource(if (usesWorkspace) R.string.workspace_call_link_label else R.string.call_link_label))
+        },
         text = {
-            OutlinedTextField(
-                value = link,
-                onValueChange = { link = it },
-                label = { Text(stringResource(R.string.call_link_placeholder)) },
-                supportingText = { Text(stringResource(R.string.call_link_support)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                trailingIcon = {
-                    IconButton(onClick = {
-                        context.pasteFromClipboard()?.takeIf { it.isNotBlank() }?.let {
-                            link = it.trim()
-                            HapticUtil.perform(context, HapticUtil.Pattern.CLICK)
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    FilterChip(
+                        selected = !usesWorkspace,
+                        onClick = { onSetWorkspace(false) },
+                        label = { Text(stringResource(R.string.relay_source_vk)) }
+                    )
+                    FilterChip(
+                        selected = usesWorkspace,
+                        onClick = { onSetWorkspace(true) },
+                        label = { Text(stringResource(R.string.relay_source_workspace)) }
+                    )
+                }
+                OutlinedTextField(
+                    value = link,
+                    onValueChange = { link = it },
+                    label = { Text(stringResource(R.string.call_link_placeholder)) },
+                    supportingText = {
+                        Text(stringResource(if (usesWorkspace) R.string.workspace_call_link_support else R.string.call_link_support))
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    trailingIcon = {
+                        IconButton(onClick = {
+                            context.pasteFromClipboard()?.takeIf { it.isNotBlank() }?.let {
+                                link = it.trim()
+                                HapticUtil.perform(context, HapticUtil.Pattern.CLICK)
+                            }
+                        }) {
+                            Icon(
+                                painterResource(R.drawable.content_paste_24px),
+                                contentDescription = stringResource(R.string.paste)
+                            )
                         }
-                    }) {
-                        Icon(
-                            painterResource(R.drawable.content_paste_24px),
-                            contentDescription = stringResource(R.string.paste)
-                        )
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         },
         confirmButton = {
             TextButton(
@@ -326,6 +352,7 @@ private fun CallLinkDialog(
 @Composable
 private fun providerLabel(value: String): String = when (value) {
     Provider.VK -> stringResource(R.string.provider_vk)
+    Provider.WORKSPACE -> stringResource(R.string.provider_workspace)
     else -> value
 }
 

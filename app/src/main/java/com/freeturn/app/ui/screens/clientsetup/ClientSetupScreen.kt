@@ -120,13 +120,13 @@ fun ClientSetupScreen(
 
     // Capture both the profile id and field values. The ViewModel owns the write,
     // so leaving the screen cannot cancel the final pending edit.
-    val draft = saved.copy(serverAddress = serverAddress.trim(), vkLink = vkLink.trim(),
+    val draft = saved.withCallLink(vkLink).copy(serverAddress = serverAddress.trim(),
         threads = threads.roundToInt(), streamsPerCred = streamsPerCred.roundToInt(),
         localPort = localPort.trim(), magicTurn = magicTurn.trim(), customDns = customDns.trim())
     val saveDraft = {
         fieldsKey?.let { id ->
             settingsViewModel.updateServerClient(id) { current ->
-                current.copy(serverAddress = draft.serverAddress, vkLink = draft.vkLink,
+                current.withCallLink(draft.vkLink).copy(serverAddress = draft.serverAddress,
                     threads = draft.threads, streamsPerCred = draft.streamsPerCred,
                     localPort = draft.localPort, magicTurn = draft.magicTurn, customDns = draft.customDns)
             }

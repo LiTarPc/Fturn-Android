@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LiTarPc/fturn-core/internal/provider/vk/internal/browserprofile"
 	fhttp "github.com/bogdanfinn/fhttp"
+	"github.com/samosvalishe/free-turn-proxy/internal/provider/vk/internal/browserprofile"
 )
 
 const (

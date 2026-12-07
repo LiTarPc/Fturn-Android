@@ -5,8 +5,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/LiTarPc/fturn-core/internal/logx"
-	"github.com/LiTarPc/fturn-core/internal/session"
+	"github.com/samosvalishe/free-turn-proxy/internal/logx"
+	"github.com/samosvalishe/free-turn-proxy/internal/session"
 )
 
 const (
@@ -17,8 +17,9 @@ const (
 )
 
 // EventSink - приёмник событий сессии, реализуемый хостом (Java/ObjC).
-// OnLog может вызываться конкурентно; методы не должны блокировать исполнение.
+// Методы не должны блокировать исполнение.
 type EventSink interface {
+	OnCaptcha(url string, manual bool)
 	OnState(state string, streams, total int, errMsg string)
 	OnLog(level, msg string, unixMillis int64)
 	// OnVKAuthRequired сигнализирует о необходимости входа в учётную запись VK
@@ -78,7 +79,9 @@ type sinkLogger struct {
 func (l *sinkLogger) write(level, format string, v ...any) {
 	msg := fmt.Sprintf(format, v...)
 	now := time.Now()
-	l.buf.append(now.Format("15:04:05") + " [" + level + "] " + msg)
+	if !logBufOff.Load() {
+		l.buf.append(now.Format("15:04:05") + " [" + level + "] " + msg)
+	}
 	if s := currentSink(); s != nil {
 		s.OnLog(level, msg, now.UnixMilli())
 	}
@@ -93,3 +96,9 @@ func (l *sinkLogger) Infof(format string, v ...any)  { l.write(LevelInfo, format
 func (l *sinkLogger) Warnf(format string, v ...any)  { l.write(LevelWarn, format, v...) }
 func (l *sinkLogger) Errorf(format string, v ...any) { l.write(LevelError, format, v...) }
 func (l *sinkLogger) DebugEnabled() bool             { return l.debug }
+
+func emitCaptcha(url string, manual bool) {
+	if s := currentSink(); s != nil {
+		s.OnCaptcha(url, manual)
+	}
+}

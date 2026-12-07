@@ -5,8 +5,8 @@ import vm from 'node:vm';
 const local = 'http://localhost:8765';
 const upstream = 'https://id.vk.ru';
 const project = 'https://st.vk.ru/vkid/vkid-bff/dist/projects/notRobotCaptcha-web/';
-for (const core of ['freeturn-core', 'raw-core']) {
-  const calls = [];
+
+function makeContext(calls) {
   class Form { submit() {} }
   class Xhr { open() {} send() {} addEventListener() {} }
   const context = {
@@ -22,7 +22,14 @@ for (const core of ['freeturn-core', 'raw-core']) {
     open: value => value,
   };
   context.window = context;
-  vm.runInNewContext(readFileSync(`third_party/${core}/internal/provider/vk/internal/captcha/manual/inject.js`, 'utf8'), context);
+  return context;
+}
+
+// RAW core keeps the legacy base64-origin resource proxy contract.
+{
+  const calls = [];
+  const context = makeContext(calls);
+  vm.runInNewContext(readFileSync('third_party/raw-core/internal/provider/vk/internal/captcha/manual/inject.js', 'utf8'), context);
   await context.fetch(project + 'entrypoints/entry.243b7a49.js');
   const entry = new URL(calls.pop(), local);
   assert.ok(entry.pathname.startsWith('/local-captcha-resource/'));
@@ -47,5 +54,42 @@ for (const core of ['freeturn-core', 'raw-core']) {
   assert.equal(await request.text(), 'fixture=value');
   const broken = new URL('chunks/js/394.e400a060.js', new URL('../', new URL('.', local + '/generic_proxy?proxy_url=' + encodeURIComponent(project + 'entrypoints/entry.243b7a49.js'))));
   assert.equal(broken.pathname, '/chunks/js/394.e400a060.js');
-  console.log(`PASS ${core}: publicPath, chunks, CSS fonts, HTTPS and fetch(Request)`);
+  console.log('PASS raw-core: publicPath, chunks, CSS fonts, HTTPS and fetch(Request)');
+}
+
+// FreeTurn 5.1.1 uses the /_p/<host><path> resource proxy with a
+// /generic_proxy?proxy_url= fallback for non-HTTPS targets.
+{
+  const calls = [];
+  const context = makeContext(calls);
+  vm.runInNewContext(readFileSync('third_party/freeturn-core/internal/captcha/manual/inject.js', 'utf8'), context);
+  await context.fetch(project + 'entrypoints/entry.243b7a49.js');
+  const entry = new URL(calls.pop(), local);
+  assert.equal(entry.pathname, '/_p/st.vk.ru/vkid/vkid-bff/dist/projects/notRobotCaptcha-web/entrypoints/entry.243b7a49.js');
+  const publicPath = new URL('../', new URL('.', entry));
+  for (const name of ['chunks/js/iui_subapp.a79f2d53.js', 'chunks/js/394.e400a060.js', 'chunks/css/iui_subapp.f2b1747b.css']) {
+    const chunk = new URL(name + '?cache-bust=true&retry-attempt=2', publicPath);
+    assert.equal(chunk.pathname, '/_p/st.vk.ru/vkid/vkid-bff/dist/projects/notRobotCaptcha-web/' + name);
+    assert.equal(chunk.search, '?cache-bust=true&retry-attempt=2');
+  }
+  const font = new URL('../../fonts/400latin.woff2', new URL('chunks/css/main.css', publicPath));
+  assert.equal(font.pathname, '/_p/st.vk.ru/vkid/vkid-bff/dist/projects/notRobotCaptcha-web/fonts/400latin.woff2');
+  await context.fetch('//st.vk.ru/vkid/entry.js');
+  assert.equal(new URL(calls.pop(), local).pathname, '/_p/st.vk.ru/vkid/entry.js');
+  // Request objects pass through untouched; only string URLs are rewritten.
+  await context.fetch(new Request('https://api.vk.ru/method/offlineFixture', { method: 'POST', body: 'fixture=value', headers: { 'X-Fixture': 'preserved' } }));
+  const request = calls.pop();
+  assert.equal(request.url, 'https://api.vk.ru/method/offlineFixture');
+  assert.equal(request.method, 'POST');
+  assert.equal(request.headers.get('X-Fixture'), 'preserved');
+  assert.equal(await request.text(), 'fixture=value');
+  // Local and upstream-prefixed URLs keep their existing handling.
+  await context.fetch(local + '/local-captcha-result/abc');
+  assert.equal(calls.pop(), local + '/local-captcha-result/abc');
+  await context.fetch(upstream + '/method/offlineFixture');
+  assert.equal(calls.pop(), local + '/method/offlineFixture');
+  // Non-HTTPS absolute targets fall back to the query proxy.
+  await context.fetch('http://example.com/resource.js');
+  assert.equal(calls.pop(), '/generic_proxy?proxy_url=' + encodeURIComponent('http://example.com/resource.js'));
+  console.log('PASS freeturn-core: /_p/ publicPath, chunks, CSS fonts, protocol-relative, Request passthrough and generic_proxy fallback');
 }

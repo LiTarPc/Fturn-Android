@@ -72,14 +72,20 @@ type Server struct {
 
 // FromEnvironment is opt-in. Supplying only one credential is a startup error.
 func FromEnvironment(ctx context.Context) (*Server, error) {
-	token, generation, protocol, err := environment()
-	if err != nil {
-		return nil, err
-	}
+	token, generation := os.Getenv("FREETURN_RAW_CAPTCHA_TOKEN"), os.Getenv("FREETURN_RAW_CAPTCHA_GENERATION")
 	if token == "" && generation == "" {
 		return nil, nil
 	}
-	return New(ctx, Config{Token: token, Generation: generation, Protocol: protocol, Output: os.Stdout})
+	protocol := 1
+	if value := os.Getenv("FREETURN_RAW_CAPTCHA_PROTOCOL"); value != "" {
+		if value != "1" && value != "2" {
+			return nil, errors.New("unsupported captcha IPC protocol")
+		}
+		if value == "2" {
+			protocol = 2
+		}
+	}
+	return New(ctx, Config{Token: token, Generation: generation, Output: os.Stdout, Protocol: protocol})
 }
 func New(ctx context.Context, cfg Config) (*Server, error) {
 	if cfg.Protocol == 0 {
@@ -98,8 +104,7 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	if cfg.BrowserTimeout <= 0 {
 		cfg.BrowserTimeout = 45 * time.Second
 	}
-	lc := net.ListenConfig{}
-	listener, e := lc.Listen(ctx, "tcp4", "127.0.0.1:0")
+	listener, e := net.Listen("tcp4", "127.0.0.1:0")
 	if e != nil {
 		return nil, e
 	}
@@ -111,7 +116,7 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	return s, nil
 }
 func (s *Server) Protocol() int { return s.cfg.Protocol }
-func (s *Server) Port() int     { addr, _ := s.listener.Addr().(*net.TCPAddr); return addr.Port }
+func (s *Server) Port() int     { return s.listener.Addr().(*net.TCPAddr).Port }
 func (s *Server) Close() error  { s.cancel(); return s.http.Close() }
 func (s *Server) emit(e Event) {
 	e.V = s.cfg.Protocol
@@ -233,8 +238,8 @@ func (s *Server) begin(ctx context.Context, raw, mode, purpose string, abort con
 	if !deadline.After(time.Now()) {
 		return "", context.DeadlineExceeded
 	}
-	if purpose == "pow_capture" && time.Until(deadline) > 12*time.Second {
-		deadline = time.Now().Add(12 * time.Second)
+	if purpose == "pow_capture" {
+		deadline = minDeadline(deadline, time.Now().Add(12*time.Second))
 	}
 	id := make([]byte, 16)
 	if _, e = rand.Read(id); e != nil {
@@ -305,7 +310,7 @@ func (s *Server) manual(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	t := s.current
-	if t == nil || t.RequestID != id || t.Mode == "manual" || t.Purpose == "pow_capture" {
+	if t == nil || t.RequestID != id || t.Mode == "manual" {
 		return
 	}
 	t.Mode = "manual"
@@ -316,29 +321,29 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	wantHost := s.listener.Addr().String()
 	if r.Host != wantHost || r.Header.Get("Origin") != "" {
-		http.Error(w, "forbidden", http.StatusForbidden)
+		http.Error(w, "forbidden", 403)
 		return
 	}
 	auth := r.Header.Get("Authorization")
 	if subtle.ConstantTimeCompare([]byte(auth), []byte("Bearer "+s.cfg.Token)) != 1 {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		http.Error(w, "unauthorized", 401)
 		return
 	}
 	if r.Header.Get("X-Fturn-Generation") != s.cfg.Generation {
-		http.Error(w, "stale generation", http.StatusConflict)
+		http.Error(w, "stale generation", 409)
 		return
 	}
 	if r.URL.RawQuery != "" {
-		http.Error(w, "query not supported", http.StatusBadRequest)
+		http.Error(w, "query not supported", 400)
 		return
 	}
 	if r.URL.Path == "/v1/auth/resume" {
 		if r.Method != "POST" {
-			http.Error(w, "method", http.StatusMethodNotAllowed)
+			http.Error(w, "method", 405)
 			return
 		}
 		s.Resume()
-		w.WriteHeader(http.StatusNoContent)
+		w.WriteHeader(204)
 		return
 	}
 	path := strings.TrimPrefix(r.URL.Path, "/v1/captcha/")
@@ -355,7 +360,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	t := s.current
 	if t == nil || t.RequestID != id || time.Now().UnixMilli() >= t.ExpiresAtMS {
 		s.mu.Unlock()
-		http.Error(w, "expired challenge", http.StatusGone)
+		http.Error(w, "expired challenge", 410)
 		return
 	}
 	current := t.Challenge
@@ -366,7 +371,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !extra || r.Method != "POST" {
-		http.Error(w, "method", http.StatusMethodNotAllowed)
+		http.Error(w, "method", 405)
 		return
 	}
 	var body struct {
@@ -377,33 +382,33 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&body) != nil {
-		http.Error(w, "bad status", http.StatusBadRequest)
+		http.Error(w, "bad status", 400)
 		return
 	}
 	var tail any
 	if decoder.Decode(&tail) != io.EOF {
-		http.Error(w, "trailing body", http.StatusBadRequest)
+		http.Error(w, "trailing body", 400)
 		return
 	}
 	if body.Generation != s.cfg.Generation {
-		http.Error(w, "stale generation", http.StatusConflict)
+		http.Error(w, "stale generation", 409)
 		return
 	}
 	switch body.Reason {
 	case "", "host_unavailable", "renderer_gone", "load_failed", "challenge_expired", "user_requested":
 	default:
-		http.Error(w, "bad reason", http.StatusBadRequest)
+		http.Error(w, "bad reason", 400)
 		return
 	}
 	if body.Status != "available" && body.Status != "unavailable" && body.Status != "manual_requested" {
-		http.Error(w, "bad status", http.StatusBadRequest)
+		http.Error(w, "bad status", 400)
 		return
 	}
 	s.mu.Lock()
 	t = s.current
 	if t == nil || t.RequestID != id || time.Now().UnixMilli() >= t.ExpiresAtMS {
 		s.mu.Unlock()
-		http.Error(w, "expired challenge", http.StatusGone)
+		http.Error(w, "expired challenge", 410)
 		return
 	}
 	if body.Status != "available" && t.Purpose == "pow_capture" {
@@ -414,7 +419,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			t.abort()
 		}
 		s.mu.Unlock()
-		w.WriteHeader(http.StatusNoContent)
+		w.WriteHeader(204)
 		return
 	}
 	if body.Status != "available" && t.Mode != "manual" {
@@ -422,50 +427,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.event(t, "pending")
 	}
 	s.mu.Unlock()
-	w.WriteHeader(http.StatusNoContent)
+	w.WriteHeader(204)
 }
 
-func (s *Server) Active() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.paused || s.current != nil }
-
-// Shared names and explicit TURN/RAW aliases are accepted; conflicts fail closed.
-func environment() (token, generation string, protocol int, err error) {
-	read := func(suffix string) (string, error) {
-		value := ""
-		for _, prefix := range []string{"FREETURN_", "FREETURN_TURN_", "FREETURN_RAW_"} {
-			v := os.Getenv(prefix + suffix)
-			if v != "" {
-				if value != "" && value != v {
-					return "", errors.New("conflicting captcha IPC environment aliases")
-				}
-				value = v
-			}
-		}
-		return value, nil
+func minDeadline(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
 	}
-	token, err = read("CAPTCHA_TOKEN")
-	if err != nil {
-		return
-	}
-	generation, err = read("CAPTCHA_GENERATION")
-	if err != nil {
-		return
-	}
-	v, e := read("CAPTCHA_PROTOCOL")
-	if e != nil {
-		err = e
-		return
-	}
-	protocol = 1
-	if v != "" {
-		if v == "2" {
-			protocol = 2
-		} else if v != "1" {
-			err = errors.New("unsupported captcha IPC protocol")
-			return
-		}
-	}
-	if token == "" && generation == "" && v != "" {
-		err = errors.New("captcha IPC credentials required")
-	}
-	return
+	return b
 }

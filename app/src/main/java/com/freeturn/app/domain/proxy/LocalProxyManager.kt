@@ -140,9 +140,8 @@ class LocalProxyManager(
 
         // FTcore требует веб-сессию VK до старта: без кук ядро сразу завершится.
         // Показываем вход, после успешной авторизации VkAuthViewModel повторит startProxy.
-        if (vkSessions != null && !cfg.isRawMode && !cfg.rawVpnActive &&
-            cfg.provider == com.freeturn.app.data.config.Provider.VK
-        ) {
+        // WorkSpace использует гостевой вход и сессии VK не требует.
+        if (vkSessions != null && !cfg.isRawMode && !cfg.rawVpnActive && cfg.requiresVkAccount) {
             val hasSession = kotlinx.coroutines.withContext(Dispatchers.IO) { vkSessions.hasAuthorizedSession() }
             if (!hasSession) {
                 ProxyServiceState.setVkAuthRequest(

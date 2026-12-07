@@ -149,8 +149,8 @@ class CoreProcessController(
         ProxyServiceState.setLogsEnabled(cfg.logsEnabled)
 
         // FTcore + VK: ядро стартует только с готовой веб-сессией (файл vk-session.json).
-        val ftCoreVk = !cfg.isRawMode && !cfg.rawVpnActive &&
-            cfg.provider == com.freeturn.app.data.config.Provider.VK
+        // WorkSpace-ссылка использует гостевой вход, сессия VK не нужна.
+        val ftCoreVk = !cfg.isRawMode && !cfg.rawVpnActive && cfg.requiresVkAccount
         if (ftCoreVk && !withContext(Dispatchers.IO) { vkSessions.hasAuthorizedSession() }) {
             ProxyServiceState.addLog("VK: требуется вход в учётную запись - откройте приложение")
             ProxyServiceState.setVkAuthRequest(
@@ -168,6 +168,7 @@ class CoreProcessController(
             add(cfg.clientId)
             add(prefs.ownClientId())
             addAll(cfg.vkLink.split(','))
+            addAll(cfg.otherRelayLink.split(','))
             add(cfg.vlessUri)
             runCatching { com.freeturn.app.data.config.VlessProfile.parse(cfg.vlessUri).uuid }
                 .getOrNull()?.let(::add)
@@ -253,9 +254,13 @@ class CoreProcessController(
             val rawBackend = if (cfg.rawVpnActive) {
                 com.freeturn.app.data.RuleDownloadTunnel.prepare(setOf(prefs.hotspotConfig().port))
             } else null
-            // Captcha-IPC остался только у RAW-ядра; FTcore использует веб-сессию VK файлом.
+            // Captcha-IPC: RAW-ядро и WorkSpace-провайдер FTcore. Обычный VK FTcore
+            // использует веб-сессию файлом и капчу не запрашивает.
             val captchaEnvironment = if (cfg.rawVpnActive && cfg.provider == com.freeturn.app.data.config.Provider.VK)
-                captcha.begin(browser = false, protocol = 2, advanced = prefs.browserCaptchaFlow.first()) else emptyMap()
+                captcha.begin(browser = false, protocol = 2, advanced = prefs.browserCaptchaFlow.first())
+            else if (!cfg.isRawMode && !cfg.rawVpnActive && cfg.usesWorkspace)
+                captcha.begin(browser = true, protocol = 1)
+            else emptyMap()
             com.freeturn.app.domain.diagnostics.DiagnosticLogs.registerSecrets(captchaEnvironment.values)
             val proc = withContext(Dispatchers.IO + NonCancellable) {
                 // Легаси: сносим осиротевшие профили захвата (сам механизм захвата удалён).

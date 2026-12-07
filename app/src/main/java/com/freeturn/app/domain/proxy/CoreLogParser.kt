@@ -84,16 +84,20 @@ object CoreLogParser {
         if (lower.startsWith("panic:") ||
             lower.startsWith("fatal error:") ||
             lower.contains("all vk credentials failed") ||
+            lower.contains("fatal provider error") ||
             lower.contains("fatal_captcha") ||
             lower.contains("invalid_join_link") ||
-            lower.contains("call_full")
+            lower.contains("call_full") ||
+            // 5.1.x требует ACK Client ID: старый сервер не подходит.
+            lower.contains("server did not acknowledge client id")
         ) {
             events += CoreLogEvent.FatalStartup(line)
         }
 
         if (lower.contains("quota")) events += CoreLogEvent.QuotaError
 
-        if (line.contains("[DNS] UDP/53 unreachable; sticky-switching to DoH")) {
+        if (line.contains("[DNS] UDP/53 unreachable; sticky-switching to DoH") ||
+            line.contains("[DNS] UDP/53 unreachable; switching to DoH")) {
             events += CoreLogEvent.DnsFallbackToDoh
         }
         return events

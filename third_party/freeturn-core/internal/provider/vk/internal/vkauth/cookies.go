@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LiTarPc/fturn-core/internal/statedir"
 	fhttp "github.com/bogdanfinn/fhttp"
+	"github.com/samosvalishe/free-turn-proxy/internal/statedir"
 )
 
 // ErrInvalidCookies возвращается при пустой или не содержащей пар name=value строке кук.

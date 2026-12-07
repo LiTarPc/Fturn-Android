@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/LiTarPc/fturn-core/internal/provider"
+	"github.com/samosvalishe/free-turn-proxy/internal/provider"
 )
 
 // SessionData - веб-сессия VK для выпуска привилегированного токена.

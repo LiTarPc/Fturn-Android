@@ -76,7 +76,7 @@ val prepareRouterSetupAssets by tasks.registering(Copy::class) {
 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(prepareRouterSetupAssets) }
 
 val preparePowObserverAssets by tasks.registering(Copy::class) {
-    from(rootProject.file("third_party/freeturn-core/internal/provider/vk/internal/captcha/manual/inject.js")) { rename { "turn-inject.js" } }
+    from(rootProject.file("third_party/freeturn-core/internal/captcha/manual/inject.js")) { rename { "turn-inject.js" } }
     from(rootProject.file("third_party/raw-core/internal/provider/vk/internal/captcha/manual/inject.js")) { rename { "raw-inject.js" } }
     into(layout.buildDirectory.dir("generated/powObserverAssets"))
 }

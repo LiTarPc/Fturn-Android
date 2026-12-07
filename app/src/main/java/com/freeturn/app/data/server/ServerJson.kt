@@ -5,6 +5,7 @@ import com.freeturn.app.data.config.ClientConfig
 import com.freeturn.app.data.config.DnsMode
 import com.freeturn.app.data.config.ObfProfile
 import com.freeturn.app.data.config.Provider
+import com.freeturn.app.data.config.RelaySource
 import com.freeturn.app.data.config.SplitTunnelMode
 import com.freeturn.app.data.config.SshConfig
 import com.freeturn.app.data.config.TunnelTransport
@@ -55,6 +56,8 @@ internal object ServerJson {
         put("client", JSONObject().apply {
             put("serverAddress", p.client.serverAddress)
             put("vkLink", p.client.vkLink)
+            put("relaySource", p.client.relaySource)
+            put("otherRelayLink", p.client.otherRelayLink)
             put("provider", p.client.provider)
             put("threads", p.client.threads)
             put("streamsPerCred", p.client.streamsPerCred)
@@ -120,6 +123,8 @@ internal object ServerJson {
             client = ClientConfig(
                 serverAddress = cliO.optString("serverAddress"),
                 vkLink = cliO.optString("vkLink"),
+                relaySource = cliO.optString("relaySource").takeIf { it in RelaySource.VALUES }.orEmpty(),
+                otherRelayLink = cliO.optString("otherRelayLink"),
                 provider = cliO.optString("provider", Provider.VK).let {
                     if (it in Provider.VALUES) it else Provider.VK
                 },

@@ -6,18 +6,19 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/LiTarPc/fturn-core/internal/session"
+	"github.com/samosvalishe/free-turn-proxy/internal/provider/vk"
+	"github.com/samosvalishe/free-turn-proxy/internal/session"
 )
 
 const testConfig = `{"peer":"1.2.3.4:5000","clientId":"deadbeef","vk":{"links":["https://vk.ru/call/join/CODE"]}}`
 
 // recorder - EventSink для тестов.
 type recorder struct {
-	mu       sync.Mutex
-	states   []string
-	logs     []string
-	authReqs int
-	cookies  []string
+	mu             sync.Mutex
+	states         []string
+	logs           []string
+	authRequired   int
+	cookiesUpdated []string
 }
 
 func (r *recorder) OnState(state string, _, _ int, _ string) {
@@ -35,13 +36,13 @@ func (r *recorder) OnLog(level, msg string, _ int64) {
 func (r *recorder) OnVKAuthRequired() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.authReqs++
+	r.authRequired++
 }
 
 func (r *recorder) OnVKCookiesUpdated(cookies string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.cookies = append(r.cookies, cookies)
+	r.cookiesUpdated = append(r.cookiesUpdated, cookies)
 }
 
 func TestStateConstantsMatchSessionPhases(t *testing.T) {
@@ -115,39 +116,64 @@ func TestStartRequiresClientID(t *testing.T) {
 	}
 }
 
-// Устаревший manualCaptcha больше не влияет на запуск: вход в учётную запись VK
-// заменил captcha, флаг принимается и игнорируется.
-func TestStartIgnoresLegacyManualCaptcha(t *testing.T) {
-	SetEventSink(nil)
-	t.Cleanup(Stop)
-
-	in := `{"peer":"1.2.3.4:5000","clientId":"deadbeef","vk":{"links":["CODE"],"manualCaptcha":true}}`
-	if err := Start(in); err != nil {
-		t.Fatalf("Start() error = %v, want legacy captcha flag ignored", err)
-	}
-}
-
-func TestSetVKSessionValidation(t *testing.T) {
+func TestVKSessionLifecycle(t *testing.T) {
 	SetStateDir(t.TempDir())
 	t.Cleanup(func() {
 		_ = ClearVKSession()
 		SetStateDir("")
 	})
 
+	if HasVKSession() {
+		t.Fatal("HasVKSession() = true before SetVKSession")
+	}
 	if err := SetVKSession("not-a-cookie", ""); err == nil {
-		t.Fatal("SetVKSession(bad cookies) error = nil")
+		t.Fatal("SetVKSession(invalid) = nil, want error")
 	}
-	if err := SetVKSession("remixsid=abc", "TestUA/1.0"); err != nil {
-		t.Fatalf("SetVKSession() error = %v", err)
+	if err := SetVKSession("remixsid=abc123; remixnsid=xyz", "TestWebView/1.0"); err != nil {
+		t.Fatalf("SetVKSession() err = %v", err)
 	}
-	if !HasVKSession() || GetVKCookies() != "remixsid=abc" {
-		t.Fatalf("HasVKSession/GetVKCookies = %v/%q", HasVKSession(), GetVKCookies())
+	if !HasVKSession() {
+		t.Fatal("HasVKSession() = false after SetVKSession")
+	}
+	if got := GetVKCookies(); got != "remixsid=abc123; remixnsid=xyz" {
+		t.Fatalf("GetVKCookies() = %q", got)
 	}
 	if err := ClearVKSession(); err != nil {
-		t.Fatalf("ClearVKSession() error = %v", err)
+		t.Fatalf("ClearVKSession() err = %v", err)
 	}
 	if HasVKSession() {
 		t.Fatal("HasVKSession() = true after ClearVKSession")
+	}
+}
+
+func TestVKSessionSyncWithActiveAccount(t *testing.T) {
+	SetStateDir(t.TempDir())
+	t.Cleanup(func() {
+		clearActiveVKAccount(activeAccount)
+		_ = ClearVKSession()
+		SetStateDir("")
+	})
+
+	// Имитация гонки: SetVKSession между созданием аккаунта и его регистрацией.
+	_, initGen := loadMobileVKSession()
+	acc := vk.NewAccount(vk.AccountConfig{
+		StatePaths: vk.DefaultSessionPaths(),
+	})
+	if err := SetVKSession("remixsid=during_start", "MobileUA"); err != nil {
+		t.Fatalf("SetVKSession() err = %v", err)
+	}
+	registerActiveVKAccount(acc, initGen)
+
+	if got := acc.Cookies(); got != "remixsid=during_start" {
+		t.Fatalf("active account missed concurrent SetVKSession: %q", got)
+	}
+
+	// После очистки активного аккаунта GetVKCookies не должен возвращать устаревший кэш.
+	if err := acc.ClearSession(); err != nil {
+		t.Fatalf("acc.ClearSession() err = %v", err)
+	}
+	if got := GetVKCookies(); got != "" {
+		t.Fatalf("GetVKCookies() = %q after active account cleared, want empty", got)
 	}
 }
 
@@ -238,3 +264,5 @@ func TestTCPModeConfig(t *testing.T) {
 		t.Error("ValidateConfig(tcp+wg) = \"\", want error")
 	}
 }
+
+func (*recorder) OnCaptcha(string, bool) {}

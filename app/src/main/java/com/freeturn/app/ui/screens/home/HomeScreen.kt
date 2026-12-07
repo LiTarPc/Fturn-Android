@@ -144,6 +144,7 @@ fun HomeScreen(
                     callLink = clientConfig.vkLink,
                     // Правка ссылки только пока прокси стоит (новая комната = реконнект).
                     callLinkLocked = proxyState !is ProxyState.Idle && proxyState !is ProxyState.Error,
+                    usesWorkspace = clientConfig.usesWorkspace,
                     onApplyServer = { id ->
                         settingsViewModel.applyServer(id)
                         scope.launch { sheetScaffoldState.bottomSheetState.partialExpand() }
@@ -153,7 +154,8 @@ fun HomeScreen(
                         scope.launch { sheetScaffoldState.bottomSheetState.partialExpand() }
                         onOpenServerSettings(id)
                     },
-                    onSaveCallLink = { settingsViewModel.setActiveVkLink(it) }
+                    onSaveCallLink = { settingsViewModel.setActiveVkLink(it) },
+                    onSetWorkspace = { settingsViewModel.setActiveWorkspace(it) }
                 )
             },
             snackbarHost = { SnackbarHost(snackbarHostState) }

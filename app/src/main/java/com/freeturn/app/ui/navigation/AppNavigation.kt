@@ -170,8 +170,8 @@ fun AppNavigation(
     ) {
         Column(Modifier.fillMaxSize()) {
             com.freeturn.app.ui.screens.captcha.CaptchaStatusBanner(captchaUi)
-            // FTcore + VK без сессии: вход нужен до запуска ядра.
-            val ftCoreVk = clientConfig.provider == com.freeturn.app.data.config.Provider.VK &&
+            // FTcore + VK без сессии: вход нужен до запуска ядра. WorkSpace - гостевой вход.
+            val ftCoreVk = clientConfig.requiresVkAccount &&
                 !clientConfig.isRawMode && !clientConfig.rawVpnActive
             if (ftCoreVk && !vkAuth.sessionActive && !vkAuth.webViewOpen &&
                 !vkAuth.sheetOpen && !vkAuth.manualDialogOpen

@@ -367,7 +367,15 @@ class SettingsViewModel(
     fun setActiveVkLink(link: String) {
         viewModelScope.launch {
             prefs.updateActiveServer {
-                it.copy(client = it.client.copy(vkLink = link.trim()))
+                it.copy(client = it.client.withCallLink(link))
+            }
+        }
+    }
+
+    fun setActiveWorkspace(selected: Boolean) {
+        viewModelScope.launch {
+            prefs.updateActiveServer {
+                it.copy(client = it.client.selectWorkspace(selected))
             }
         }
     }

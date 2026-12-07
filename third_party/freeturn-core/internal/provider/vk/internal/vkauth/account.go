@@ -10,12 +10,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/LiTarPc/fturn-core/internal/logx"
-	"github.com/LiTarPc/fturn-core/internal/provider/vk/internal/browserprofile"
-	"github.com/LiTarPc/fturn-core/internal/provider/vk/internal/personanet"
-	"github.com/LiTarPc/fturn-core/internal/randx"
 	fhttp "github.com/bogdanfinn/fhttp"
 	"github.com/google/uuid"
+	"github.com/samosvalishe/free-turn-proxy/internal/logx"
+	"github.com/samosvalishe/free-turn-proxy/internal/provider/vk/internal/browserprofile"
+	"github.com/samosvalishe/free-turn-proxy/internal/provider/vk/internal/personanet"
+	"github.com/samosvalishe/free-turn-proxy/internal/randx"
 )
 
 const (

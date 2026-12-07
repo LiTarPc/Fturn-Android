@@ -5,21 +5,23 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/samosvalishe/free-turn-proxy/internal/captchasolver"
 	"math"
+	"net"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/LiTarPc/fturn-core/internal/client/dnsdial"
-	"github.com/LiTarPc/fturn-core/internal/config"
-	"github.com/LiTarPc/fturn-core/internal/provider/vk"
-	"github.com/LiTarPc/fturn-core/internal/safego"
-	"github.com/LiTarPc/fturn-core/internal/session"
-	"github.com/LiTarPc/fturn-core/internal/statedir"
-	"github.com/LiTarPc/fturn-core/internal/sub"
-	"github.com/LiTarPc/fturn-core/internal/tunnel"
-	"github.com/LiTarPc/fturn-core/internal/tunnel/awg"
+	"github.com/samosvalishe/free-turn-proxy/internal/client/dnsdial"
+	"github.com/samosvalishe/free-turn-proxy/internal/config"
+	"github.com/samosvalishe/free-turn-proxy/internal/provider/vk"
+	"github.com/samosvalishe/free-turn-proxy/internal/safego"
+	"github.com/samosvalishe/free-turn-proxy/internal/session"
+	"github.com/samosvalishe/free-turn-proxy/internal/statedir"
+	"github.com/samosvalishe/free-turn-proxy/internal/sub"
+	"github.com/samosvalishe/free-turn-proxy/internal/tunnel"
+	"github.com/samosvalishe/free-turn-proxy/internal/tunnel/awg"
 )
 
 // Состояния подключения (session.Phase*).
@@ -243,48 +245,6 @@ func clearActiveVKAccount(acc *vk.Account) {
 	vkSessionMu.Unlock()
 }
 
-func buildMobileVKAccount(cfg *config.Client, logger *sinkLogger) (*vk.Account, uint64) {
-	if cfg.Provider.Name != config.ProviderVK {
-		return nil, 0
-	}
-	initial, initGen := loadMobileVKSession()
-	var acc *vk.Account
-	acc = vk.NewAccount(vk.AccountConfig{
-		Platform:        string(cfg.VK.Platform),
-		FingerprintSeed: cfg.ClientID,
-		StatePaths:      vk.DefaultSessionPaths(),
-		Initial:         initial,
-		WaitForAuth:     currentSink() != nil,
-		OnAuthRequired: func() {
-			logger.Infof("[VK Auth] account sign-in required; requesting WebView login")
-			emitVKAuthRequired()
-		},
-		OnSessionInvalidated: func() {
-			vkSessionMu.Lock()
-			if activeAccount == acc {
-				vkSession = vk.SessionData{}
-			}
-			vkSessionMu.Unlock()
-		},
-		OnCookiesUpdated: func(cookies string) {
-			var emit string
-			vkSessionMu.Lock()
-			if activeAccount == acc {
-				if cur := acc.Cookies(); cur == cookies {
-					vkSession.Cookies = cur
-					emit = cur
-				}
-			}
-			vkSessionMu.Unlock()
-			if emit != "" {
-				emitVKCookiesUpdated(emit)
-			}
-		},
-		Log: logger,
-	})
-	return acc, initGen
-}
-
 func DefaultConfigJSON() string { return config.DefaultClientJSON() }
 
 func ValidateConfig(configJSON string) string {
@@ -308,6 +268,7 @@ func Start(configJSON string) error {
 	if current.Load() != nil {
 		return errors.New("already running")
 	}
+	waitFinishingLocked()
 	return startLocked(configJSON, 0, false)
 }
 
@@ -364,31 +325,24 @@ func SetDNSServers(servers string) {
 	dnsdial.SetUDPDNSServers(strings.Split(servers, ","))
 }
 
+func waitFinishingLocked() {
+	if prev := finishing.Swap(nil); prev != nil {
+		waitDone(prev.done, stopTimeout)
+	}
+}
+
 func stopLocked() {
 	l := current.Swap(nil)
 	if l == nil {
-		if previous := finishing.Load(); previous != nil {
-			waitDone(previous.done, stopTimeout)
-			select {
-			case <-previous.done:
-				finishing.CompareAndSwap(previous, nil)
-			default:
-			}
-		}
+		waitFinishingLocked()
 		lastStop.Store(&final{state: StateIdle})
 		return
 	}
-	finishing.Store(l)
+	finishing.CompareAndSwap(l, nil)
 	l.cancel()
 	waitDone(l.done, stopTimeout)
 	clearActiveVKAccount(l.vkAccount)
 	closeTunnel(l.tunnel)
-	select {
-	case <-l.done:
-		finishing.CompareAndSwap(l, nil)
-	default:
-		coreLog().Warnf("Previous core session is still stopping; a new Start will wait for completion")
-	}
 	lastStop.Store(&final{state: StateIdle})
 }
 
@@ -412,6 +366,81 @@ func waitDone(done <-chan struct{}, limit time.Duration) {
 	}
 }
 
+func parseStartConfig(raw []byte, withTunnel bool) (*config.Client, error) {
+	overlayURI := ""
+	if subURL := config.PeekSubURLJSON(raw); subURL != "" {
+		sub.SetLogger(coreLog())
+		s, err := sub.Fetch(context.Background(), subURL)
+		if err != nil {
+			return nil, fmt.Errorf("failed to fetch subscription: %w", err)
+		}
+		if len(s.Nodes) == 0 || s.Nodes[0].URI == nil {
+			return nil, errors.New("no nodes found in subscription")
+		}
+		overlayURI = s.Nodes[0].URI.String()
+	}
+
+	cfg, err := config.ParseClientJSON(raw, overlayURI)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.ClientID == "" {
+		return nil, errors.New("clientId is required")
+	}
+	if cfg.Tunnel.Enabled() && !withTunnel {
+		return nil, fmt.Errorf("%w (mode=%s)", ErrTunnelRequiresStartTunnel, cfg.Tunnel.Mode)
+	}
+	if withTunnel && cfg.Proxy.Mode == config.ProxyModeTCP {
+		return nil, ErrTCPModeRequiresStart
+	}
+	if withTunnel && !cfg.Tunnel.Enabled() {
+		return nil, errors.New("StartTunnel requires tunnel mode wg or awg")
+	}
+	return cfg, nil
+}
+
+func buildMobileVKAccount(cfg *config.Client, logger *sinkLogger) (*vk.Account, uint64) {
+	if cfg.Provider.Name != config.ProviderVK {
+		return nil, 0
+	}
+	initial, initGen := loadMobileVKSession()
+	var acc *vk.Account
+	acc = vk.NewAccount(vk.AccountConfig{
+		Platform:        string(cfg.VK.Platform),
+		FingerprintSeed: cfg.ClientID,
+		StatePaths:      vk.DefaultSessionPaths(),
+		Initial:         initial,
+		WaitForAuth:     currentSink() != nil,
+		OnAuthRequired: func() {
+			logger.Infof("[VK Auth] account sign-in required; requesting WebView login")
+			emitVKAuthRequired()
+		},
+		OnSessionInvalidated: func() {
+			vkSessionMu.Lock()
+			if activeAccount == acc {
+				vkSession = vk.SessionData{}
+			}
+			vkSessionMu.Unlock()
+		},
+		OnCookiesUpdated: func(cookies string) {
+			var emit string
+			vkSessionMu.Lock()
+			if activeAccount == acc {
+				if cur := acc.Cookies(); cur == cookies {
+					vkSession.Cookies = cur
+					emit = cur
+				}
+			}
+			vkSessionMu.Unlock()
+			if emit != "" {
+				emitVKCookiesUpdated(emit)
+			}
+		},
+		Log: logger,
+	})
+	return acc, initGen
+}
+
 func startLocked(configJSON string, tunFD int, withTunnel bool) error {
 	// До backend.Up дескриптор закрывается при ошибке инициализации.
 	ownFD := withTunnel
@@ -421,41 +450,9 @@ func startLocked(configJSON string, tunFD int, withTunnel bool) error {
 		}
 	}()
 
-	if previous := finishing.Load(); previous != nil {
-		select {
-		case <-previous.done:
-			finishing.CompareAndSwap(previous, nil)
-		default:
-			return errors.New("previous core session is still stopping")
-		}
-	}
-	raw := []byte(configJSON)
-
-	// Резолв подписки до парсинга даёт обязательный peer.
-	overlayURI := ""
-	if subURL := config.PeekSubURLJSON(raw); subURL != "" {
-		s, err := sub.Fetch(context.Background(), subURL)
-		if err != nil {
-			return fmt.Errorf("failed to fetch subscription: %w", err)
-		}
-		if len(s.Nodes) == 0 || s.Nodes[0].URI == nil {
-			return errors.New("no nodes found in subscription")
-		}
-		overlayURI = s.Nodes[0].URI.String()
-	}
-
-	cfg, err := config.ParseClientJSON(raw, overlayURI)
+	cfg, err := parseStartConfig([]byte(configJSON), withTunnel)
 	if err != nil {
 		return err
-	}
-	if cfg.ClientID == "" {
-		return errors.New("clientId is required")
-	}
-	if cfg.Tunnel.Enabled() && !withTunnel {
-		return fmt.Errorf("%w (mode=%s)", ErrTunnelRequiresStartTunnel, cfg.Tunnel.Mode)
-	}
-	if withTunnel && cfg.Proxy.Mode == config.ProxyModeTCP {
-		return ErrTCPModeRequiresStart
 	}
 
 	logger := &sinkLogger{debug: cfg.Log.Debug, buf: sharedLogBuf}
@@ -475,6 +472,11 @@ func startLocked(configJSON string, tunFD int, withTunnel bool) error {
 		Logger:    logger,
 		Observer:  observer{},
 		VKAccount: vkAccount,
+		WorkspaceCaptcha: func(dialer net.Dialer) captchasolver.Solver {
+			return captchasolver.New(dialer, string(cfg.VK.Platform), cfg.ClientID, logger,
+				func(url string) { emitCaptcha(url, false) },
+				func() { emitCaptcha("", false) })
+		},
 		Options: session.Options{
 			// Сеть и квота TURN восстанавливаются дольше 15 с; остановку решает пользователь.
 			Traffic: true,
@@ -518,13 +520,16 @@ func startLocked(configJSON string, tunFD int, withTunnel bool) error {
 		cancel()
 		clearActiveVKAccount(l.vkAccount)
 
-		// Публикация до CAS для синхронизации с параллельным Stop.
+		// Публикация до CAS для синхронизации с параллельным Stop/Start.
 		finishing.Store(l)
+		defer finishing.CompareAndSwap(l, nil)
 		if !current.CompareAndSwap(l, nil) {
-			finishing.CompareAndSwap(l, nil)
 			return
 		}
 		closeTunnel(l.tunnel)
+		if current.Load() != nil {
+			return
+		}
 		if runErr != nil {
 			lastStop.Store(&final{state: StateError, errMsg: runErr.Error(), total: l.total})
 			return

@@ -348,7 +348,7 @@ class ServerSetupViewModel(
             tunnelTransport = if (c.vpnMode && !wgClientConf.isNullOrBlank())
                 TunnelTransport.WIREGUARD else TunnelTransport.NONE,
             wireGuardConfig = wgClientConf.orEmpty()
-        ),
+        ).withCallLink(c.vkLink),
         proxyListen = "0.0.0.0:${c.listenPort}",
         proxyConnect = "127.0.0.1:$backendPort",
         opts = ServerOpts(

@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import com.freeturn.app.R
+import com.freeturn.app.data.config.isWorkspaceCallLink
 import com.freeturn.app.ui.components.LabeledTextField
 import com.freeturn.app.ui.components.SectionLabel
 import com.freeturn.app.ui.components.SettingsCard
@@ -38,14 +39,15 @@ internal fun ConnectionCard(
             )
         }
         if (showVkLink) {
+            val workspace = isWorkspaceCallLink(vkLink)
             SettingsRowDivider()
             SettingsFieldSlot {
                 LabeledTextField(
                     value = vkLink.redact(privacyMode),
                     onValueChange = { if (!privacyMode) onVkLink(it) },
-                    labelRes = R.string.call_link_label,
-                    placeholderRes = R.string.call_link_placeholder,
-                    supportingRes = R.string.call_link_support,
+                    labelRes = if (workspace) R.string.workspace_call_link_label else R.string.call_link_label,
+                    placeholderRes = if (workspace) R.string.workspace_call_link_placeholder else R.string.call_link_placeholder,
+                    supportingRes = if (workspace) R.string.workspace_call_link_support else R.string.call_link_support,
                     readOnly = privacyMode,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
                 )

@@ -11,7 +11,15 @@ object DnsMode {
 
 object Provider {
     const val VK = "vk"
+    const val WORKSPACE = "workspace"
     val VALUES = listOf(VK)
+}
+
+/** Источник TURN-реквизитов для relay-режима: звонки VK или гостевой VK WorkSpace. */
+object RelaySource {
+    const val VK = "vk"
+    const val WORKSPACE = "workspace"
+    val VALUES = listOf(VK, WORKSPACE)
 }
 
 object ObfProfile {

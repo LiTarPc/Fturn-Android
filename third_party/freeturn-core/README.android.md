@@ -1,13 +1,20 @@
-FTcore 4.2.4-test.4: browser PoW and IPC v2; DTLS handshake budget starts after credentials/TURN setup, retaining typed failure causes. Server protocol and CLI unchanged.
+FTcore 5.1.1: upstream free-turn-proxy master (LiTarPc/fturn-core commit
+2c4e640c964700deaf4c0b27bfae3024631646e6). VK web-session auth (-vk-cookies-file),
+VK WorkSpace guest provider (-provider workspace, calls.myteam.mail.ru links),
+client-id ACK protocol (server must be 5.1.x too).
 
-SOURCE.json pins every input and Go 1.26.10. Android/arm64, API 24+.
-Upstream browser PoW notice: third_party/licenses/free-turn-proxy-HBL.txt.
+Android-specific additions on top of the upstream snapshot:
+- internal/captchaipc: authenticated captcha IPC host (FTURN_EVENT + local HTTP),
+  shared with the RAW core contract (PROTOCOL.md).
+- cmd/client/workspace_captcha.go: wires the IPC host into the WorkSpace
+  provider's automatic captcha solver. Without the IPC environment the CLI
+  keeps upstream behavior (no solver).
+- cmd/client/main.go: FREETURN_TRAFFIC_STATS=1 per-second [TRAFFIC] tx/rx feed
+  for the Android proxy-only mode.
 
-Local 4.2.4-test.4-assets.1 preserves the CDN directory tree in browser-visible proxy URLs.
-Webpack publicPath, lazy JS/CSS chunks and relative font paths remain resolvable.
-Legacy generic_proxy URLs and browser capture restrictions remain supported.
-Regression tests cover the reported VK entry/chunks, actual HTTP/MIME, Request
-method/body preservation and the existing host allowlist. Not a stable release.
+SOURCE.json pins every input and Go 1.27.4. Android/arm64, API 24+.
+License: Happy Bunny License (LICENSE), covers the browser PoW code as well.
 
-
-2026-11-14 application 4.3.9 candidate: pinned upstream d2c8d27bf632ce4e10e8f9c4458d932a74d32359, version 4.2.6, toolchain go1.26.11. New source inputs and snapshot checksum are recorded in SOURCE.json.
+The captcha resource proxy uses /_p/<host><path> URLs with a
+/generic_proxy?proxy_url= fallback; scripts/tests/captcha_resource_paths.mjs
+pins the inject.js contract for both cores.
