@@ -190,7 +190,14 @@ fun ClientSetupScreen(
                     onVkLink = { vkLink = it; fieldsDirty = true },
                     localPort = localPort,
                     onLocalPort = { localPort = it; fieldsDirty = true },
-                    privacyMode = privacyMode
+                    privacyMode = privacyMode,
+                    usesWorkspace = saved.usesWorkspace,
+                    onSetWorkspace = { selected ->
+                        // Переключение меняет сохранённую ссылку - поле догоняет вторую.
+                        vkLink = saved.selectWorkspace(selected).vkLink
+                        fieldsDirty = true
+                        clientEdit { it.selectWorkspace(selected) }
+                    }
                 )
 
                 PerformanceCard(

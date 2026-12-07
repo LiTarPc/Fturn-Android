@@ -1,6 +1,10 @@
 package com.freeturn.app.ui.screens.clientsetup
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -11,9 +15,10 @@ import com.freeturn.app.ui.components.SectionLabel
 import com.freeturn.app.ui.components.SettingsCard
 import com.freeturn.app.ui.components.SettingsFieldSlot
 import com.freeturn.app.ui.components.SettingsRowDivider
+import com.freeturn.app.ui.theme.Spacing
 import com.freeturn.app.ui.util.redact
 
-/** Адреса подключения: сервер, ссылка звонка (только VK), локальный listen. */
+/** Адреса подключения: сервер, ссылка звонка (VK или WorkSpace), локальный listen. */
 @Composable
 internal fun ConnectionCard(
     serverAddress: String,
@@ -23,7 +28,9 @@ internal fun ConnectionCard(
     onVkLink: (String) -> Unit,
     localPort: String,
     onLocalPort: (String) -> Unit,
-    privacyMode: Boolean
+    privacyMode: Boolean,
+    usesWorkspace: Boolean = false,
+    onSetWorkspace: (Boolean) -> Unit = {}
 ) {
     SectionLabel(stringResource(R.string.connection_title))
     SettingsCard {
@@ -39,9 +46,25 @@ internal fun ConnectionCard(
             )
         }
         if (showVkLink) {
-            val workspace = isWorkspaceCallLink(vkLink)
+            val workspace = usesWorkspace || isWorkspaceCallLink(vkLink)
             SettingsRowDivider()
             SettingsFieldSlot {
+                // Источник TURN-реквизитов: обычный звонок VK (нужен вход) или
+                // гостевой звонок VK WorkSpace (без аккаунта VK).
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    FilterChip(
+                        selected = !workspace,
+                        onClick = { if (!privacyMode) onSetWorkspace(false) },
+                        enabled = !privacyMode,
+                        label = { Text(stringResource(R.string.relay_source_vk)) }
+                    )
+                    FilterChip(
+                        selected = workspace,
+                        onClick = { if (!privacyMode) onSetWorkspace(true) },
+                        enabled = !privacyMode,
+                        label = { Text(stringResource(R.string.relay_source_workspace)) }
+                    )
+                }
                 LabeledTextField(
                     value = vkLink.redact(privacyMode),
                     onValueChange = { if (!privacyMode) onVkLink(it) },
