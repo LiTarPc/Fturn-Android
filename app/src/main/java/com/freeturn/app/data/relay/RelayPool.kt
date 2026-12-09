@@ -57,7 +57,7 @@ data class RelayPool(
  * - если пользователь явно выбрал VK, ничего не меняем.
  */
 fun ClientConfig.applyRelayPool(pool: RelayPool): ClientConfig {
-    if (isRawMode || provider != Provider.VK) return this
+    if (isRawMode || vlessActive || provider != Provider.VK) return this
     val cid = clientId.trim()
     if (cid.isEmpty()) return this
     if (!usesWorkspace && relaySource.isBlank()) {

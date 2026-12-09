@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -127,7 +128,7 @@ class LocalProxyManager(
      */
     private suspend fun refreshRelayLinks(cfg: ClientConfig): ClientConfig {
         val prefs = this.prefs ?: return cfg
-        if (cfg.isRawMode || cfg.provider != Provider.VK) return cfg
+        if (cfg.isRawMode || cfg.vlessActive || cfg.provider != Provider.VK) return cfg
         if (cfg.clientId.isBlank()) return cfg
         // Пользователь явно выбрал VK — не перебиваем.
         if (cfg.relaySource == RelaySource.VK) return cfg
