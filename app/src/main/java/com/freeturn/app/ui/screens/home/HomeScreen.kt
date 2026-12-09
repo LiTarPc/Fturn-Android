@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.freeturn.app.data.config.Provider
 import com.freeturn.app.data.config.SplitTunnelMode
 import com.freeturn.app.ui.components.SettingsContentMaxWidth
 import com.freeturn.app.data.HapticUtil
@@ -145,6 +146,11 @@ fun HomeScreen(
                     // Правка ссылки только пока прокси стоит (новая комната = реконнект).
                     callLinkLocked = proxyState !is ProxyState.Idle && proxyState !is ProxyState.Error,
                     usesWorkspace = clientConfig.usesWorkspace,
+                    otherRelayLink = clientConfig.otherRelayLink,
+                    // Чип «Звонок VK / VK WorkSpace» видим по умолчанию для relay-профилей:
+                    // provider VK без VPN-туннеля и raw-режима.
+                    showRelayChip = clientConfig.provider == Provider.VK &&
+                        !clientConfig.isRawMode && !clientConfig.vpnActive,
                     onApplyServer = { id ->
                         settingsViewModel.applyServer(id)
                         scope.launch { sheetScaffoldState.bottomSheetState.partialExpand() }

@@ -30,6 +30,9 @@ internal fun ConnectionCard(
     onLocalPort: (String) -> Unit,
     privacyMode: Boolean,
     usesWorkspace: Boolean = false,
+    // Есть ли ссылка на второй стороне переключателя. Пока её нет,
+    // переключение на неё отключаем (swap обнулил бы активную ссылку).
+    relaySourceSwitchable: Boolean = false,
     onSetWorkspace: (Boolean) -> Unit = {}
 ) {
     SectionLabel(stringResource(R.string.connection_title))
@@ -55,13 +58,13 @@ internal fun ConnectionCard(
                     FilterChip(
                         selected = !workspace,
                         onClick = { if (!privacyMode) onSetWorkspace(false) },
-                        enabled = !privacyMode,
+                        enabled = !privacyMode && (!workspace || relaySourceSwitchable),
                         label = { Text(stringResource(R.string.relay_source_vk)) }
                     )
                     FilterChip(
                         selected = workspace,
                         onClick = { if (!privacyMode) onSetWorkspace(true) },
-                        enabled = !privacyMode,
+                        enabled = !privacyMode && (workspace || relaySourceSwitchable),
                         label = { Text(stringResource(R.string.relay_source_workspace)) }
                     )
                 }

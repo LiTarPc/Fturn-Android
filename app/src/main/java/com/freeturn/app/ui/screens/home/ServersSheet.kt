@@ -72,6 +72,11 @@ internal fun ServersSheetContent(
     // Прокси запущен - правку ссылки на звонок блокируем (новая комната = реконнект).
     callLinkLocked: Boolean = false,
     usesWorkspace: Boolean = false,
+    // Резервная ссылка (VK или WorkSpace). Пока она пуста, переключение
+    // источника не предлагаем: swap обнулил бы активную ссылку.
+    otherRelayLink: String = "",
+    // Чип источника показываем по умолчанию для relay-профилей, не только в nerd-режиме.
+    showRelayChip: Boolean = false,
     onApplyServer: (String) -> Unit = {},
     onOpenServerSettings: (String) -> Unit = {},
     onSaveCallLink: (String) -> Unit = {},
@@ -127,7 +132,7 @@ internal fun ServersSheetContent(
             }
         }
 
-        if (nerdMode) {
+        if (showRelayChip) {
             Spacer(Modifier.height(16.dp))
 
             ProviderChip(
@@ -187,6 +192,7 @@ internal fun ServersSheetContent(
         CallLinkDialog(
             initial = callLink,
             usesWorkspace = usesWorkspace,
+            otherRelayLink = otherRelayLink,
             onSetWorkspace = onSetWorkspace,
             onSave = { showCallLinkDialog = false; onSaveCallLink(it) },
             onDismiss = { showCallLinkDialog = false }
@@ -266,6 +272,7 @@ private fun RowScope.ProviderChipContent(current: String, showEdit: Boolean) {
 private fun CallLinkDialog(
     initial: String,
     usesWorkspace: Boolean = false,
+    otherRelayLink: String = "",
     onSetWorkspace: (Boolean) -> Unit = {},
     onSave: (String) -> Unit,
     onDismiss: () -> Unit
@@ -273,6 +280,10 @@ private fun CallLinkDialog(
     val context = LocalContext.current
     // Переключение источника меняет сохранённую ссылку - поле догоняет новый initial.
     var link by rememberSaveable(usesWorkspace) { mutableStateOf(initial) }
+    // Переключаться на сторону, где ссылки ещё нет, нельзя: swap обнулит активную.
+    // Повторный выбор текущего источника - безопасный no-op (закрепляет relaySource).
+    val vkSwitchable = usesWorkspace || otherRelayLink.isNotBlank()
+    val workspaceSwitchable = !usesWorkspace || otherRelayLink.isNotBlank()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -300,11 +311,13 @@ private fun CallLinkDialog(
                     FilterChip(
                         selected = !usesWorkspace,
                         onClick = { onSetWorkspace(false) },
+                        enabled = vkSwitchable,
                         label = { Text(stringResource(R.string.relay_source_vk)) }
                     )
                     FilterChip(
                         selected = usesWorkspace,
                         onClick = { onSetWorkspace(true) },
+                        enabled = workspaceSwitchable,
                         label = { Text(stringResource(R.string.relay_source_workspace)) }
                     )
                 }

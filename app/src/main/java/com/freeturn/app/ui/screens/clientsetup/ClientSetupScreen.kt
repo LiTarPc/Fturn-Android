@@ -192,6 +192,7 @@ fun ClientSetupScreen(
                     onLocalPort = { localPort = it; fieldsDirty = true },
                     privacyMode = privacyMode,
                     usesWorkspace = saved.usesWorkspace,
+                    relaySourceSwitchable = saved.otherRelayLink.isNotBlank(),
                     onSetWorkspace = { selected ->
                         // Переключение меняет сохранённую ссылку - поле догоняет вторую.
                         vkLink = saved.selectWorkspace(selected).vkLink
