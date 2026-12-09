@@ -91,7 +91,7 @@ jobs:
       - name: TURN client regression tests
         working-directory: third_party/freeturn-core
         env:
-          GOTOOLCHAIN: go1.26.11
+          GOTOOLCHAIN: go1.27.4
           GOTELEMETRY: 'off'
         run: go test -mod=readonly ./internal/netconn ./internal/transport/turndial ./internal/proxy/tcprelay ./internal/proxy/udprelay ./internal/session ./internal/config ./internal/captchaipc ./internal/provider/vk/...
 
@@ -103,7 +103,7 @@ jobs:
 
       - name: Browser proof and authorization race regressions
         env:
-          GOTOOLCHAIN: go1.26.11
+          GOTOOLCHAIN: go1.27.4
           GOTELEMETRY: 'off'
         run: |
           go -C third_party/raw-core test -race -mod=readonly ./internal/captchaipc ./internal/provider/vk/... -count=1 -timeout=10m
@@ -114,7 +114,7 @@ jobs:
 
       - name: Delayed authorization and DTLS integration race regressions
         env:
-          GOTOOLCHAIN: go1.26.11
+          GOTOOLCHAIN: go1.27.4
           GOTELEMETRY: 'off'
         run: go -C third_party/freeturn-core test -race -mod=readonly -tags integration ./internal/proxy/tcprelay ./internal/proxy/udprelay ./internal/transport/dtlsdial -count=1 -timeout=10m
 
