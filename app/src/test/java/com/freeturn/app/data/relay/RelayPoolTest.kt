@@ -65,6 +65,24 @@ class RelayPoolTest {
     }
 
     @Test
+    fun `legacy vk pin without backup switches to workspace`() {
+        // Импорт старого ключа закреплял relaySource=VK без резервной ссылки -
+        // это не явный выбор пользователя: пул переключает на WorkSpace.
+        val cfg = ClientConfig(
+            serverAddress = "1.2.3.4:56660",
+            vkLink = vkLink,
+            clientId = cid,
+            relaySource = RelaySource.VK,
+        )
+        val updated = cfg.applyRelayPool(pool)
+
+        assertTrue(updated.usesWorkspace)
+        assertEquals(RelaySource.WORKSPACE, updated.relaySource)
+        assertTrue(updated.vkLink.startsWith("https://calls.myteam.mail.ru/"))
+        assertEquals(vkLink, updated.otherRelayLink)
+    }
+
+    @Test
     fun `workspace profile gets vk fallback without switching`() {
         val cfg = ClientConfig(
             serverAddress = "1.2.3.4:56660",

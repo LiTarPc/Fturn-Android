@@ -282,8 +282,8 @@ private fun CallLinkDialog(
     var link by rememberSaveable(usesWorkspace) { mutableStateOf(initial) }
     // Переключаться на сторону, где ссылки ещё нет, нельзя: swap обнулит активную.
     // Повторный выбор текущего источника - безопасный no-op (закрепляет relaySource).
-    val vkSwitchable = usesWorkspace || otherRelayLink.isNotBlank()
-    val workspaceSwitchable = !usesWorkspace || otherRelayLink.isNotBlank()
+    val vkSwitchable = !usesWorkspace || otherRelayLink.isNotBlank()
+    val workspaceSwitchable = usesWorkspace || otherRelayLink.isNotBlank()
 
     AlertDialog(
         onDismissRequest = onDismiss,

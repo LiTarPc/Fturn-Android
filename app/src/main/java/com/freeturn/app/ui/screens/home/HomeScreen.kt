@@ -147,10 +147,12 @@ fun HomeScreen(
                     callLinkLocked = proxyState !is ProxyState.Idle && proxyState !is ProxyState.Error,
                     usesWorkspace = clientConfig.usesWorkspace,
                     otherRelayLink = clientConfig.otherRelayLink,
-                    // Чип «Звонок VK / VK WorkSpace» видим по умолчанию для relay-профилей:
-                    // provider VK без VPN-туннеля и raw-режима.
+                    // Чип «Звонок VK / VK WorkSpace» видим по умолчанию для всех
+                    // relay-профилей: ядро всегда получает -links/-provider, включая
+                    // WG/RAW-туннели (они едут через relay). Исключения: raw-команда
+                    // (своего ядра нет) и VLESS (прямая связь, relay не используется).
                     showRelayChip = clientConfig.provider == Provider.VK &&
-                        !clientConfig.isRawMode && !clientConfig.vpnActive,
+                        !clientConfig.isRawMode && !clientConfig.vlessActive,
                     onApplyServer = { id ->
                         settingsViewModel.applyServer(id)
                         scope.launch { sheetScaffoldState.bottomSheetState.partialExpand() }

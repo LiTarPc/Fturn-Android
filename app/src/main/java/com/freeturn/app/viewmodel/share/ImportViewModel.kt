@@ -10,10 +10,13 @@ import com.freeturn.app.data.server.Server
 import com.freeturn.app.data.server.ServerOpts
 import com.freeturn.app.data.config.SshConfig
 import com.freeturn.app.data.config.TunnelTransport
+import com.freeturn.app.data.relay.RelayPoolClient
+import com.freeturn.app.data.relay.applyRelayPool
 import com.freeturn.app.data.share.FreeturnLink
 import com.freeturn.app.domain.share.LinkImportBus
 import com.freeturn.app.data.HapticUtil
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +25,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class ImportUiState(
     val link: FreeturnLink? = null,
@@ -101,7 +105,11 @@ class ImportViewModel(
         _uiState.update { it.copy(saving = true, saveError = false) }
         viewModelScope.launch {
             try {
-                prefs.addServer(buildServer(link, st, fallbackName), activate = true)
+                val server = buildServer(link, st, fallbackName)
+                prefs.addServer(server, activate = true)
+                // WorkSpace по умолчанию: сразу подтягиваем пул по client ID и
+                // переключаем профиль, чтобы юзеру не пришлось вставлять ссылки вручную.
+                applyRelayPoolToActive(server.client.clientId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -111,6 +119,23 @@ class ImportViewModel(
             }
             HapticUtil.perform(appContext, HapticUtil.Pattern.SUCCESS)
             _uiState.update { it.copy(saving = false, saved = true) }
+        }
+    }
+
+    /**
+     * Подтягивает пул ссылок с ft-fins и дополняет активный профиль резервной
+     * ссылкой / переключает старый VK-ключ на WorkSpace. Ошибка сети не фатальна:
+     * профиль останется с тем, что записано в ключе.
+     */
+    private fun applyRelayPoolToActive(clientId: String) {
+        val cid = clientId.trim()
+        if (cid.isEmpty()) return
+        viewModelScope.launch {
+            val pool = withContext(Dispatchers.IO) { RelayPoolClient.fetch(cid) } ?: return@launch
+            prefs.updateActiveServer { server ->
+                val updated = server.client.applyRelayPool(pool)
+                if (updated == server.client) server else server.copy(client = updated)
+            }
         }
     }
 
@@ -145,8 +170,9 @@ class ImportViewModel(
                 localPort = link.listen.ifBlank { ClientConfig.DEFAULT_LOCAL_PORT },
                 wireGuardConfig = wgConf,
                 clientId = link.clientId.trim()
-            ).selectWorkspace(link.provider == com.freeturn.app.data.config.Provider.WORKSPACE)
-                .withCallLink(st.vkLink),
+                // Источник не закрепляем при импорте: withCallLink ниже выведет его
+                // по типу ссылки (WorkSpace-ключ → WS; VK-ссылка → пусто, решит пул).
+            ).withCallLink(st.vkLink),
             opts = ServerOpts(
                 obfProfile = link.obfProfile.ifBlank { ObfProfile.NONE },
                 obfKey = link.obfKey

@@ -84,7 +84,12 @@ data class ClientConfig(
         return when {
             trimmed.isBlank() -> copy(vkLink = "")
             isWorkspaceCallLink(trimmed) -> selectWorkspace(true).copy(vkLink = trimmed)
-            isVkCallLink(trimmed) -> selectWorkspace(false).copy(vkLink = trimmed)
+            // Ссылка VK из ключа — не явный выбор пользователя: в легаси-профиле
+            // relaySource остаётся пустым, чтобы пул мог переключить на WorkSpace.
+            // Уход с уже выбранного WorkSpace — явный возврат к VK (swap сохранит WS).
+            isVkCallLink(trimmed) ->
+                if (workspaceSelected) selectWorkspace(false).copy(vkLink = trimmed)
+                else copy(vkLink = trimmed)
             else -> copy(vkLink = trimmed)
         }
     }

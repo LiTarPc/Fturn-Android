@@ -60,7 +60,10 @@ fun ClientConfig.applyRelayPool(pool: RelayPool): ClientConfig {
     if (isRawMode || vlessActive || provider != Provider.VK) return this
     val cid = clientId.trim()
     if (cid.isEmpty()) return this
-    if (!usesWorkspace && relaySource.isBlank()) {
+    // VK-закрепление без резервной ссылки — артефакт импорта старых ключей,
+    // а не явный выбор пользователя: переключаемся на WorkSpace, VK уходит в резерв.
+    val vkPinIsLegacy = relaySource == RelaySource.VK && otherRelayLink.isBlank()
+    if (!usesWorkspace && (relaySource.isBlank() || vkPinIsLegacy)) {
         pool.pickWorkspace(cid)?.let { return withCallLink(it) }
     }
     if (usesWorkspace && otherRelayLink.isBlank()) {

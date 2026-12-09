@@ -130,8 +130,10 @@ class LocalProxyManager(
         val prefs = this.prefs ?: return cfg
         if (cfg.isRawMode || cfg.vlessActive || cfg.provider != Provider.VK) return cfg
         if (cfg.clientId.isBlank()) return cfg
-        // Пользователь явно выбрал VK — не перебиваем.
-        if (cfg.relaySource == RelaySource.VK) return cfg
+        // Явный выбор VK защищаем только если рядом лежит резервная ссылка
+        // (настоящее переключение всегда её оставляет). VK-закрепление без
+        // резерва — артефакт импорта старого ключа, его можно переключить.
+        if (cfg.relaySource == RelaySource.VK && cfg.otherRelayLink.isNotBlank()) return cfg
         if (cfg.usesWorkspace && cfg.otherRelayLink.isNotBlank()) return cfg
         val pool = withContext(Dispatchers.IO) { RelayPoolClient.fetch(cfg.clientId) } ?: return cfg
         val updated = cfg.applyRelayPool(pool)
