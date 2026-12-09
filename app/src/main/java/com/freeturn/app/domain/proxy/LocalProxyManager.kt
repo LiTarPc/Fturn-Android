@@ -1,6 +1,11 @@
 package com.freeturn.app.domain.proxy
 
+import com.freeturn.app.data.AppPreferences
 import com.freeturn.app.data.config.ClientConfig
+import com.freeturn.app.data.config.Provider
+import com.freeturn.app.data.config.RelaySource
+import com.freeturn.app.data.relay.RelayPoolClient
+import com.freeturn.app.data.relay.applyRelayPool
 import com.freeturn.app.domain.ConnectionStats
 import com.freeturn.app.domain.ProxyState
 import com.freeturn.app.domain.StartupResult
@@ -23,6 +28,7 @@ class LocalProxyManager(
     private val launcher: ProxyServiceLauncher,
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.Main + SupervisorJob()),
     private val vkSessions: com.freeturn.app.data.VkSessionStore? = null,
+    private val prefs: AppPreferences? = null,
 ) {
 
     private val _proxyState = MutableStateFlow<ProxyState>(ProxyState.Idle)
@@ -115,7 +121,26 @@ class LocalProxyManager(
         }
     }
 
-    suspend fun startProxy(cfg: ClientConfig) {
+    /**
+     * Подтягивает пул ссылок с ft-fins и дополняет профиль.
+     * Сеть недоступна / сервер молчит — работаем с тем, что есть в ключе.
+     */
+    private suspend fun refreshRelayLinks(cfg: ClientConfig): ClientConfig {
+        val prefs = this.prefs ?: return cfg
+        if (cfg.isRawMode || cfg.provider != Provider.VK) return cfg
+        if (cfg.clientId.isBlank()) return cfg
+        // Пользователь явно выбрал VK — не перебиваем.
+        if (cfg.relaySource == RelaySource.VK) return cfg
+        if (cfg.usesWorkspace && cfg.otherRelayLink.isNotBlank()) return cfg
+        val pool = withContext(Dispatchers.IO) { RelayPoolClient.fetch(cfg.clientId) } ?: return cfg
+        val updated = cfg.applyRelayPool(pool)
+        if (updated == cfg) return cfg
+        prefs.updateActiveServer { it.copy(client = updated) }
+        return updated
+    }
+
+    suspend fun startProxy(initialCfg: ClientConfig) {
+        var cfg = initialCfg
         if (cfg.tunnelTransport != com.freeturn.app.data.config.TunnelTransport.NONE) {
             val validation = runCatching {
                 if (cfg.rawVpnActive) com.freeturn.app.data.config.RawVpnConfig.validate(cfg)
@@ -137,6 +162,10 @@ class LocalProxyManager(
             setErrorWithAutoReset("Не задана raw-команда")
             return
         }
+
+        // Старый ключ с VK-ссылкой может получить WorkSpace-ссылку из пула ft-fins
+        // по client ID; новый WorkSpace-ключ — резервную VK-ссылку. Ошибки сети не фатальны.
+        cfg = refreshRelayLinks(cfg)
 
         // FTcore требует веб-сессию VK до старта: без кук ядро сразу завершится.
         // Показываем вход, после успешной авторизации VkAuthViewModel повторит startProxy.

@@ -28,7 +28,7 @@ val appModule = module {
     single { com.freeturn.app.data.VkSessionStore(androidContext()) }
     single { com.freeturn.app.domain.proxy.VkSessionVerifier(androidContext()) }
     single<ProxyServiceLauncher> { AndroidProxyServiceLauncher(androidContext()) }
-    single { LocalProxyManager(get(), vkSessions = get()) }
+    single { LocalProxyManager(get(), vkSessions = get(), prefs = get()) }
     // factory: каждому потребителю свой SSHManager - lastSeenFingerprint (TOFU) не должен
     // делиться между живой сессией и мастером/шарингом.
     factory { SSHManager() }
